@@ -7,8 +7,9 @@
  *   /player           test player (needs a key)
  *   /v1/...           the API (needs a key)
  *
- * Content comes from two sources, merged into one answer:
+ * Content comes from three sources, merged into one answer:
  *   s1 = MovieBox (direct)        s2 = MovieLinkBD (through your Server 2 worker)
+ *   s3 = MovieNestBD (catalog + the site's own player; its files stay behind the site's download page)
  *
  * Setup (see README.md): Cloudflare → Workers → Create → paste this file → Deploy, then
  *   Settings → Bindings → D1 database, name it  DB
@@ -21,6 +22,7 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const MB_HOSTS = ["https://h5-api.aoneroom.com", "https://moviebox01.com", "https://movie-box.co", "https://themoviebox.xyz"];
 const MB_REFERER = "https://movie-box.co/";
 const DEFAULT_SERVER2 = "https://cinedor-server2.khanbhai19u.workers.dev";
+const NEST_HOSTS = ["https://movienestbd.best", "https://movienestbd.com", "https://movienestbd.cv", "https://movienestbd.click", "https://movienestbd.xyz"];
 const DEFAULT_TV = [
   "https://raw.githubusercontent.com/contactbanglascreen-bit/Baizid-/ccr-67168fba-v2xwn5/core/src/main/assets/tv_channels.m3u",
   "https://raw.githubusercontent.com/contactbanglascreen-bit/Baizid-/ccr-67168fba-v2xwn5/core/src/main/assets/tv_bdxi.m3u",
@@ -291,6 +293,108 @@ const S2 = {
   },
 };
 
+// ------------------------------------------------------------------ source 3: MovieNestBD
+
+let nestHost = 0;
+/** One page of MovieNestBD, kept 10 minutes (the site allows only a few requests at a time). */
+async function nest(env, path) {
+  const hosts = (env.MOVIENEST_URL ? env.MOVIENEST_URL.split(",").map((x) => x.trim().replace(/\/$/, "")) : NEST_HOSTS);
+  const cache = caches.default;
+  const key = new Request("https://cache.cinedor-api/nest" + path);
+  const hit = await cache.match(key);
+  if (hit) return { html: await hit.text(), host: hit.headers.get("x-host") || hosts[0] };
+  let last = null;
+  for (let i = 0; i < hosts.length; i++) {
+    const host = hosts[(nestHost + i) % hosts.length];
+    try {
+      const r = await fetch(host + path, { headers: { "User-Agent": UA, Referer: host + "/" } });
+      if (r.status === 429) { last = new Error("MovieNestBD busy (429)"); continue; }
+      if (!r.ok) { last = new Error("MovieNestBD " + r.status); if (r.status === 404) break; continue; }
+      const html = await r.text();
+      nestHost = (nestHost + i) % hosts.length;
+      await cache.put(key, new Response(html, { headers: { "Cache-Control": "max-age=600", "x-host": host } }));
+      return { html, host };
+    } catch (e) { last = e; }
+  }
+  throw last || new Error("MovieNestBD not reachable");
+}
+const unesc = (v) => String(v || "").replace(/\\\//g, "/").replace(/&amp;/g, "&").replace(/&#43;/g, "+").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+function nestCards(html) {
+  const out = [];
+  const re = /<a href="\/([^"#?]+)"\s+class="movie-card[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const slug = m[1], body = m[2];
+    const img = (body.match(/<img[^>]+src="([^"]+)"[^>]*alt="([^"]*)"/) || []);
+    const h3 = (body.match(/<h3[^>]*>([\s\S]*?)<\/h3>/) || [])[1] || "";
+    const year = (h3.match(/\((\d{4})\)/) || [])[1] || "";
+    const title = unesc((img[2] || h3.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim());
+    const series = /-s\d+$/.test(slug) || />\s*series\s*</i.test(body);
+    if (!title) continue;
+    out.push({ id: slug, source: "s3", title, type: series ? "series" : "movie", year, poster: img[1] && !img[1].startsWith("data:") ? img[1] : "", path: slug });
+  }
+  const seen = new Set();
+  return out.filter((x) => !seen.has(x.id) && seen.add(x.id));
+}
+function nestDetailParse(html, slug) {
+  const meta = (n) => unesc((html.match(new RegExp('<meta\\s+(?:name|property)="' + n + '"\\s+content="([^"]*)"')) || [])[1] || "");
+  const pageTitle = unesc((html.match(/<title>([^<]*)<\/title>/) || [])[1] || "").replace(/\s*\|\s*GDRive\s*$/i, "").trim();
+  const isSeries = /const isSeries\s*=\s*true/.test(html);
+  const objs = (block) => {
+    const list = [];
+    const re = /\{\s*name:\s*"([^"]*)",\s*link:\s*"([^"]*)"(?:,\s*quality:\s*"([^"]*)")?(?:,\s*language:\s*"([^"]*)")?,\s*size:\s*"([^"]*)"\s*\}/g;
+    let m;
+    while ((m = re.exec(block))) list.push({ name: unesc(m[1]), link: unesc(m[2]), quality: unesc(m[3] || ""), language: unesc(m[4] || ""), size: unesc(m[5]) });
+    return list;
+  };
+  const epBlock = (html.match(/let rawEpisodes\s*=\s*\[([\s\S]*?)\];/) || [])[1] || "";
+  const linkBlock = (html.match(/const rawLinks\s*=\s*\[([\s\S]*?)\];/) || [])[1] || "";
+  const episodes = objs(epBlock).map((e) => ({ ...e, episode: Number((e.name.match(/(\d+)/) || [])[1] || 0) })).filter((e) => e.link);
+  const files = objs(linkBlock);
+  const movieEmbed = unesc((html.match(/if \("(https?:[^"]*jiofiles[^"]*)" !== ""\)/) || [])[1] || "");
+  const curSeason = Number((slug.match(/-s(\d+)$/) || [])[1] || (isSeries ? 1 : 0));
+  const others = [];
+  const sre = /<a href="\/([^"]+)"[^>]*>\s*<span>Season (\d+)<\/span>/g;
+  let sm;
+  while ((sm = sre.exec(html))) others.push({ season: Number(sm[2]), id: sm[1] });
+  return {
+    item: { id: slug, source: "s3", title: pageTitle || slug, type: isSeries ? "series" : "movie", year: (pageTitle.match(/\((\d{4})\)/) || [])[1] || "", poster: meta("og:image"), path: slug },
+    synopsis: meta("description"),
+    seasons: isSeries ? [{ season: curSeason, episodes: episodes.map((e) => e.episode).filter(Boolean) }] : [],
+    other_seasons: others,
+    // What the site offers to download (quality, language, size). The files themselves stay on the site.
+    downloads: files.map((f) => ({ name: f.name, quality: f.quality, language: f.language, size: f.size })),
+    _episodes: episodes,
+    _movieEmbed: movieEmbed || (files[0] && /jiofiles|embed\./.test(files[0].link) ? files[0].link : ""),
+  };
+}
+const S3 = {
+  async home(env) { return nestCards((await nest(env, "/")).html).slice(0, 40); },
+  async search(env, q) { return nestCards((await nest(env, "/search?q=" + encodeURIComponent(q))).html); },
+  async detail(env, slug) {
+    const d = nestDetailParse((await nest(env, "/" + slug.replace(/^\//, ""))).html, slug.replace(/^\//, ""));
+    const { _episodes, _movieEmbed, ...pub } = d;
+    return pub;
+  },
+  async streams(env, slug, season, episode) {
+    const d = nestDetailParse((await nest(env, "/" + slug.replace(/^\//, ""))).html, slug.replace(/^\//, ""));
+    let embed = d._movieEmbed;
+    if (d._episodes.length) {
+      const ep = d._episodes.find((e) => e.episode === Number(episode)) || (episode ? null : d._episodes[0]);
+      embed = ep ? ep.link : "";
+    }
+    if (!embed) return { streams: [], captions: [] };
+    const audio = d.downloads.map((x) => x.language).find(Boolean) || languageOf(d.item.title);
+    return {
+      streams: [{
+        source: "s3", quality: "Auto", format: "EMBED", audio, size: null, url: embed, headers: {},
+        note: "The site's own player page: open it in a WebView / iframe.",
+      }],
+      captions: [],
+    };
+  },
+};
+
 // ------------------------------------------------------------------ merge both sources
 
 function norm(t) {
@@ -298,12 +402,12 @@ function norm(t) {
     .replace(/\b(s\d{1,2}(e\d{1,3})?|season \d+|ep(isode)? ?\d+.*|complete|completed|hindi|bangla|dubbed|dual audio|web.?series|19\d{2}|20\d{2})\b/g, " ")
     .replace(/[^a-z0-9ঀ-৿]+/g, " ").trim();
 }
-function merge(a, b) {
+function merge(...lists) {
   const out = [];
   const seen = new Map();
-  const max = Math.max(a.length, b.length);
+  const max = Math.max(...lists.map((l) => l.length));
   for (let i = 0; i < max; i++) {
-    for (const it of [a[i], b[i]]) {
+    for (const it of lists.map((l) => l[i])) {
       if (!it) continue;
       const k = norm(it.title) + "|" + it.type;
       if (seen.has(k)) { seen.get(k).also.push({ source: it.source, id: it.id, path: it.path }); continue; }
@@ -356,6 +460,7 @@ function proxyUrl(origin, key, target, referer) {
   return `${origin}/v1/proxy?key=${encodeURIComponent(key)}&u=${encodeURIComponent(target)}${referer ? "&r=" + encodeURIComponent(referer) : ""}`;
 }
 function withPlay(origin, key, s) {
+  if (s.format === "EMBED") return { ...s, play: s.url };
   return { ...s, play: proxyUrl(origin, key, s.url, s.headers?.Referer || "") };
 }
 async function proxy(request, url, key) {
@@ -392,6 +497,7 @@ async function proxy(request, url, key) {
 const PARTS = {
   s1: "Server 1 (MovieBox)",
   s2: "Server 2 (MovieLinkBD)",
+  s3: "Server 3 (MovieNestBD)",
   tv: "Live TV list",
   db: "Keys database",
 };
@@ -411,6 +517,7 @@ async function runChecks(env) {
   const results = {
     s1: await timed(async () => { const r = await S1.search("avengers"); if (!r.length) throw new Error("Search gave no results"); }),
     s2: await timed(async () => { const r = await fetch(s2base(env) + "/health"); if (!r.ok) throw new Error("Answered " + r.status); }),
+    s3: await timed(async () => { const r = await S3.home(env); if (!r.length) throw new Error("Home page gave no titles"); }),
     tv: await timed(async () => {
       const u = ((env.TV_PLAYLISTS || "").split(",").map((x) => x.trim()).filter(Boolean)[0]) || DEFAULT_TV[0];
       const r = await fetch(u); if (!r.ok) throw new Error("Playlist answered " + r.status);
@@ -501,39 +608,42 @@ async function api(request, env, url, ctx) {
     return json({ ok: true, key: { name: r.name, expires_at: r.expires_at ? new Date(r.expires_at).toISOString() : null, daily_limit: r.daily_limit, used_today: r.used_day === today() ? r.used_today + 1 : 1, total: r.total + 1 } });
   }
   if (path === "/v1/home") {
-    const [a, b] = await Promise.all([settled(S1.trending()), settled(S2.home(env))]);
-    return json({ ok: true, trending: a, latest: b, all: merge(a, b) });
+    const [a, b, c] = await Promise.all([settled(S1.trending()), settled(S2.home(env)), settled(S3.home(env))]);
+    return json({ ok: true, trending: a, latest: b, nest: c, all: merge(a, b, c) });
   }
   if (path === "/v1/search") {
     const q = (p.get("q") || "").trim();
     if (q.length < 2) return err(400, "BAD_QUERY", "q= needs at least 2 letters.");
-    const [a, b] = await Promise.all([settled(S1.search(q)), settled(S2.search(env, q))]);
-    return json({ ok: true, query: q, results: merge(a, b) });
+    const [a, b, c] = await Promise.all([settled(S1.search(q)), settled(S2.search(env, q)), settled(S3.search(env, q))]);
+    return json({ ok: true, query: q, results: merge(a, b, c) });
   }
   if (path === "/v1/detail") {
     const source = p.get("source"), id = p.get("id") || "";
     if (!id) return err(400, "BAD_ID", "id= is required (from search/home).");
-    const d = source === "s2" ? await S2.detail(env, id) : await S1.detail(id, p.get("path") || "");
+    const d = source === "s3" ? await S3.detail(env, id) : source === "s2" ? await S2.detail(env, id) : await S1.detail(id, p.get("path") || "");
     delete d._raw;
-    return json({ ok: true, source: source === "s2" ? "s2" : "s1", ...d });
+    return json({ ok: true, source: ["s2", "s3"].includes(source) ? source : "s1", ...d });
   }
   if (path === "/v1/streams") {
     const source = p.get("source"), id = p.get("id") || "";
     const se = Number(p.get("season") || 0), ep = Number(p.get("episode") || 0);
     if (!id) return err(400, "BAD_ID", "id= is required.");
-    const main = source === "s2" ? await S2.streams(env, id, se, ep) : await S1.streams(id, p.get("path") || "", se, ep);
-    // Also the same title from the other source (by name), so every quality and language shows.
-    let extra = { streams: [], captions: [] };
+    const getStreams = (src, sid, spath) =>
+      src === "s3" ? S3.streams(env, sid, se, ep) : src === "s2" ? S2.streams(env, sid, se, ep) : S1.streams(sid, spath || "", se, ep);
+    const finders = { s1: (t) => S1.search(t), s2: (t) => S2.search(env, t), s3: (t) => S3.search(env, t) };
+    const src = ["s2", "s3"].includes(source) ? source : "s1";
+    const main = await getStreams(src, id, p.get("path") || "");
+    // Also the same title from the other sources (by name), so every quality and language shows.
     const title = p.get("title") || "";
-    if (title.length >= 2) {
+    const extras = title.length >= 2 ? await Promise.all(Object.keys(finders).filter((k) => k !== src).map(async (k) => {
       try {
-        const other = source === "s2" ? await S1.search(title) : await S2.search(env, title);
-        const m = other.find((o) => norm(o.title) === norm(title));
-        if (m) extra = source === "s2" ? await S1.streams(m.id, m.path, se, ep) : await S2.streams(env, m.id, se, ep);
-      } catch (_) {}
-    }
-    const streams = [...main.streams, ...extra.streams].map((s) => withPlay(origin, key, s));
-    return json({ ok: true, streams, captions: [...main.captions, ...extra.captions], languages: [...new Set(streams.map((s) => s.audio || "Original"))] });
+        const m = (await finders[k](title)).find((o) => norm(o.title) === norm(title));
+        return m ? await getStreams(k, m.id, m.path) : { streams: [], captions: [] };
+      } catch (_) { return { streams: [], captions: [] }; }
+    })) : [];
+    const all = [main, ...extras];
+    const streams = all.flatMap((x) => x.streams).map((s) => withPlay(origin, key, s));
+    return json({ ok: true, streams, captions: all.flatMap((x) => x.captions), languages: [...new Set(streams.map((s) => s.audio || "Original"))] });
   }
   if (path === "/v1/tv") {
     const list = await tvChannels(env);
@@ -698,7 +808,7 @@ function docsPage(origin) {
   <div class="top"><b>Cinedor API</b><span><a class="ghost" href="/status">Status</a> <a class="ghost" href="/player">Test player</a> <a class="ghost" href="/panel">Owner panel</a></span></div>
   <div class="card" id="banner" style="padding:12px 18px"><span class="muted">Checking servers…</span></div>
   <script>fetch("/v1/status").then(r=>r.json()).then(j=>{document.getElementById("banner").innerHTML=(j.all_working?'<span class="pill on">ALL WORKING</span> ':'<span class="pill off">PROBLEM</span> ')+j.summary+' · <a href="/status">details</a>'}).catch(()=>{})</script>
-  <div class="hero"><h1>One API for two video sources.</h1><p>Search, details, every quality and language, playable links, live TV and link checks — from MovieBox and MovieLinkBD together, with one key.</p></div>
+  <div class="hero"><h1>One API for three video sources.</h1><p>Search, details, every quality and language, playable links, live TV and link checks — from MovieBox, MovieLinkBD and MovieNestBD together, with one key.</p></div>
 
   <div class="card"><h2>1 · Your key (বাংলায় নিচে দেখুন)</h2>
   <p>Every request needs two headers:</p>
@@ -714,6 +824,7 @@ X-Device-Id: any-fixed-id-of-this-device</pre>
   ${ep("GET", "/v1/search", "Search both sources at once. Same title on both sources shows once; the other source is in <code>also</code>.", "<code>q</code> (min 2 letters)", "/v1/search?q=godzilla")}
   ${ep("GET", "/v1/detail", "Story, seasons and episodes, cast.", "<code>source</code> (s1 or s2), <code>id</code>, <code>path</code> (s1, from search)", "/v1/detail?source=s1&id=123456&path=the-movie-abc")}
   ${ep("GET", "/v1/streams", "Every playable link of both sources: quality, format (HLS/MP4), audio language, the headers the link needs, and a ready <code>play</code> link that works in any player (no headers needed). Subtitles in <code>captions</code>.", "<code>source</code>, <code>id</code>, <code>path</code>, <code>title</code> (adds the other source), <code>season</code>, <code>episode</code>", "/v1/streams?source=s1&id=123456&path=the-movie-abc&title=The%20Movie")}
+  <p class="muted"><b>Sources:</b> <code>s1</code> MovieBox · <code>s2</code> MovieLinkBD · <code>s3</code> MovieNestBD. Links with <code>format: "EMBED"</code> (s3) are the site's own player page: open <code>play</code> in a WebView or iframe instead of a video player. For s3, <code>/v1/detail</code> also lists what the site offers to download (quality, language, size) and the other seasons.</p>
   ${ep("GET", "/v1/tv", "Live TV channels with all backup links (each with a <code>play</code> link).", "<code>q</code> (optional name filter)", "/v1/tv?q=sports")}
   ${ep("GET", "/v1/check", "Checks whether a video link works right now (status, type, speed).", "<code>url</code>, <code>referer</code> (optional)", "/v1/check?url=https%3A%2F%2Fexample.com%2Fvideo.m3u8")}
   </div>
@@ -768,6 +879,9 @@ function playerPage() {
     $("links").innerHTML=j.streams.map((s,i)=>'<button class="mini" data-i="'+i+'">'+esc(s.quality)+' · '+s.format+(s.audio?' · '+esc(s.audio):'')+' · '+s.source+'</button>').join("");
     [...$("links").querySelectorAll("button")].forEach(b=>b.onclick=()=>play(j.streams[b.dataset.i].play,j.streams[b.dataset.i].format))}catch(e){$("links").textContent=e.message}}
   let hls=null;function play(u,f){const v=$("v");if(hls){hls.destroy();hls=null}
+    const old=document.getElementById("emb");if(old)old.remove();
+    if(f==="EMBED"){v.pause();v.style.display="none";const fr=document.createElement("iframe");fr.id="emb";fr.src=u;fr.allowFullscreen=true;fr.style.cssText="width:100%;aspect-ratio:16/9;border:0;border-radius:18px;margin-top:12px;background:#000";v.after(fr);return}
+    v.style.display="";
     if(f==="HLS"&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(u);hls.attachMedia(v)}else v.src=u;v.play().catch(()=>{})}
   </script>`);
 }
