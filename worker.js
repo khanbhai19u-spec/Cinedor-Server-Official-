@@ -139,6 +139,7 @@ function siteOf(request) {
   try { return o ? new URL(o).hostname : ""; } catch (_) { return ""; }
 }
 /** Owner settings saved from the panel (small JSON values). */
+const VIEW_DEFAULT = { merge: true }; // true = the three servers are shown as one "Cinedor Server"
 const INTRO_DEFAULT = { on: false, text: "এই ভিডিওটি Cinedor থেকে দেখছেন", lang: "bn-BD", rate: 0.9, show: true, audio: "", every: "video" };
 async function getSetting(env, k, def) {
   try { const r = await (await db(env)).prepare("SELECT v FROM settings WHERE k = ?").bind(k).first(); return r ? { ...def, ...JSON.parse(r.v) } : def; } catch (_) { return def; }
@@ -997,6 +998,10 @@ async function panel(request, env, url) {
         .bind(Math.max(now(), row.expires_at || now()) + add * 86400000, String(f.get("plan") || "").slice(0, 30) || null, key).run();
       else if (row && f.get("add") === "life") await d.prepare("UPDATE keys SET expires_at = NULL, active = 1, plan = ? WHERE key = ?").bind(PLANS.life.name, key).run();
     }
+    else if (act === "view_save") {
+      await setSetting(env, "view", { merge: f.get("merge") === "1" });
+      return new Response(null, { status: 303, headers: { Location: "/panel#view" } });
+    }
     else if (act === "intro_save") {
       await setSetting(env, "intro", {
         on: f.get("on") === "1", text: String(f.get("text") || "").slice(0, 300), lang: f.get("lang") === "en-US" ? "en-US" : "bn-BD",
@@ -1068,7 +1073,13 @@ async function panel(request, env, url) {
   ${await (async () => {
     const it = await getSetting(env, "intro", INTRO_DEFAULT);
     const o = (v, cur, label) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${label}</option>`;
-    return `<div class="card" id="intro"><div class="slabel">Voice intro</div><h2>🔊 ভিডিওর আগে ঘোষণা</h2>
+    const vw = await getSetting(env, "view", VIEW_DEFAULT);
+    return `<div class="card" id="view"><div class="slabel">Servers</div><h2>🔀 সার্ভার দেখানো</h2>
+    <form method="post" class="form" style="grid-template-columns:1fr auto"><input type="hidden" name="action" value="view_save">
+      <label>প্লেয়ারে<select name="merge">${o(1, vw.merge ? 1 : 0, "এক সার্ভার — Cinedor Server (৩টা মিলিয়ে)")}${o(0, vw.merge ? 1 : 0, "আলাদা — Server 1 / 2 / 3")}</select></label>
+      <button class="primary">সেভ</button></form>
+    <p class="muted">এক সার্ভারে দর্শক শুধু Quality আর ভাষা দেখবে। একই Quality কয়েক সার্ভারে থাকলে একটাই বোতাম — না চললে প্লেয়ার নিজে অন্য সার্ভারের একই Quality চালায়।</p></div>
+    <div class="card" id="intro"><div class="slabel">Voice intro</div><h2>🔊 ভিডিওর আগে ঘোষণা</h2>
     <p class="muted">প্রতিটা ভিডিও চালুর আগে প্লেয়ার আপনার লেখা কথা বলে শোনাবে (আর চাইলে পর্দায় দেখাবে)। তারপর ভিডিও শুরু হবে।</p>
     <form method="post" class="form" id="introForm"><input type="hidden" name="action" value="intro_save">
       <label>অবস্থা<select name="on">${o(1, it.on ? 1 : 0, "✅ চালু")}${o(0, it.on ? 1 : 0, "⛔ বন্ধ")}</select></label>
@@ -1527,8 +1538,8 @@ function playerPage() {
   function chips(id,list,lab,on,click){$(id).innerHTML=list.map((x,i)=>'<button class="chipb'+(on(x)?" on":"")+'" data-i="'+i+'">'+esc(lab(x))+'</button>').join("");[...$(id).children].forEach(b=>b.onclick=()=>click(list[b.dataset.i]))}
   addEventListener("message",(e)=>{const d=e.data||{};if(d.cinedor!=="info")return;$("vinfo").style.display="";$("vt").textContent=d.title||"";
     $("rowS").style.display=d.servers.length>1?"":"none";chips("cS",d.servers,x=>x.name+" ("+bn(x.count)+")",x=>x.on,x=>send({server:x.id}));
-    const qs=d.qualities;$("nQ").textContent="· সব সার্ভার মিলে "+bn(qs.length)+"টা";$("rowQ").style.display=qs.length?"":"none";
-    chips("cQ",qs,x=>x.label+(x.audio?" · "+x.audio:"")+" · "+x.server.replace("Server ","S"),x=>x.on,x=>send({pick:x.id}));
+    const qs=d.qualities;$("nQ").textContent=(d.servers.length?"· সব সার্ভার মিলে ":"· Cinedor Server · ")+bn(qs.length)+"টা";$("rowQ").style.display=qs.length?"":"none";
+    chips("cQ",qs,x=>x.label+(x.audio?" · "+x.audio:"")+(x.server?" · "+x.server.replace("Server ","S"):""),x=>x.on,x=>send({pick:x.id}));
     $("nA").textContent="· "+bn(d.audios.length)+"টা";$("rowA").style.display=d.audios.length?"":"none";chips("cA",d.audios,x=>x.name,x=>x.on,x=>send({audio:x.name}));
     const subs=[{i:-1,label:"বন্ধ",on:!d.subs.some(x=>x.on)}].concat(d.subs);$("nC").textContent="· "+bn(d.subs.length)+"টা";$("rowC").style.display=d.subs.length?"":"none";chips("cC",subs,x=>x.label,x=>x.on,x=>send({sub:x.i}));
     $("nE").textContent="· "+bn(d.episodes.length)+"টা";$("rowE").style.display=d.episodes.length?"":"none";chips("cE",d.episodes,x=>x.label,x=>x.on,x=>send({ep:x.id}))});
@@ -1637,6 +1648,12 @@ const ERR={DOMAIN_LOCKED:"এই key শুধু নির্দিষ্ট �
 async function call(p){const r=await fetch(p,{headers:{"X-API-Key":key,"X-Device-Id":dev}});const j=await r.json().catch(()=>({}));if(!j.ok)throw new Error((j.error&&(ERR[j.error.code]||j.error.message))||"সমস্যা হয়েছে, আবার চেষ্টা করুন।");return j}
 const rank=(s)=>(s.format==="EMBED"?0:1000)+(parseInt(s.quality)||500)+(s.format==="HLS"?5:0);
 const NAME={s1:"Server 1",s2:"Server 2",s3:"Server 3",link:"Video"};
+// One server mode: the same quality + language from any server is one choice; the others are its backups.
+const MERGE=C.merge!==false&&C.mode!=="url";
+const vkey=(x)=>(x.format==="EMBED"?"Player":x.quality)+"|"+(x.audio||"");
+function variants(){const m=new Map();order().forEach(k=>groups[k].forEach(x=>{const v=vkey(x);if(!m.has(v))m.set(v,[]);m.get(v).push(x)}));
+  return [...m.entries()].map(([v,l])=>({v,list:l,label:l[0].format==="EMBED"?"Player":l[0].quality,audio:l[0].audio||""})).sort((a,b)=>rank(b.list[0])-rank(a.list[0]))}
+function pickVariant(v,keep){const vr=variants().find(x=>x.v===v);if(!vr)return;const s=vr.list.find(x=>!tried.has(x))||vr.list[0];pick(s,keep)}
 let hls=null,groups={},cur="",cur_s=null,tried=new Set(),caps=[],capOn=-1,nextFn=null,resumeKey="";
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 const fmt=(t)=>{t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=String(t%60).padStart(2,"0");return h?h+":"+String(m).padStart(2,"0")+":"+x:m+":"+x};
@@ -1667,21 +1684,22 @@ function play(s,keepTime){if(introPending){gateS=s;$("cover").style.display="non
   if(isH&&window.Hls&&Hls.isSupported()){hls=new Hls({maxBufferLength:20,startFragPrefetch:true,capLevelToPlayerSize:true,abrEwmaDefaultEstimate:3e6,enableWorker:true});hls.loadSource(s.play);hls.attachMedia(V);hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)next()})}else V.src=s.play;
   V.onerror=()=>next();V.addEventListener("loadedmetadata",function once(){V.removeEventListener("loadedmetadata",once);if(at>1)V.currentTime=at;else askResume();applyCap()});
   if(OPT.autoplay)V.play().catch(()=>{V.muted=true;V.play().then(()=>$("unmute").classList.add("on")).catch(()=>B.classList.add("paused"))})}
-function next(){tried.add(cur_s);const n=Object.values(groups).flat().find(x=>!tried.has(x));if(n){tip("পরের লিংক চেষ্টা হচ্ছে…");pick(n)}else say("এই ভিডিও এখন চলছে না। অন্য সার্ভার বা একটু পরে চেষ্টা করুন।",true)}
+function next(){tried.add(cur_s);const all=Object.values(groups).flat();const n=(cur_s&&all.find(x=>!tried.has(x)&&vkey(x)===vkey(cur_s)))||all.find(x=>!tried.has(x));if(n){tip("পরের লিংক চেষ্টা হচ্ছে…");pick(n)}else say("এই ভিডিও এখন চলছে না। অন্য সার্ভার বা একটু পরে চেষ্টা করুন।",true)}
 function pick(s,keep){cur_s=s;cur=s.source||"link";play(s,keep);info()}
 // ---------- talk to the page around the player (Player page shows Server / Quality / Dub / Sub outside the video)
 let EPS=[],epGo=null,epCur="";
 function info(){try{if(parent===window)return;const cs=groups[cur]||[];
   parent.postMessage({cinedor:"info",title:$("bt").textContent,
-    servers:order().map(k=>({id:k,name:NAME[k]||k,on:k===cur,count:groups[k].length})),
-    qualities:order().flatMap(k=>groups[k].map((x,i)=>({id:k+"|"+i,label:x.format==="EMBED"?"Player":x.quality,audio:x.audio||"",server:NAME[k]||k,on:x===cur_s}))),
+    servers:MERGE?[]:order().map(k=>({id:k,name:NAME[k]||k,on:k===cur,count:groups[k].length})),
+    qualities:MERGE?variants().map(x=>({id:"v|"+x.v,label:x.label,audio:x.audio,server:"",backups:x.list.length-1,on:!!cur_s&&vkey(cur_s)===x.v}))
+      :order().flatMap(k=>groups[k].map((x,i)=>({id:k+"|"+i,label:x.format==="EMBED"?"Player":x.quality,audio:x.audio||"",server:NAME[k]||k,on:x===cur_s}))),
     audios:[...new Set(Object.values(groups).flat().map(x=>x.audio).filter(Boolean))].map(a=>({name:a,on:!!cur_s&&cur_s.audio===a})),
     subs:caps.map((c,i)=>({i,label:c.label||c.language||("Subtitle "+(i+1)),on:i===capOn})),
     episodes:EPS.map(([a,b])=>({id:a+"-"+b,label:"S"+a+" E"+b,on:epCur===a+"-"+b}))},"*")}catch(e){}}
 addEventListener("message",(e)=>{const d=e.data||{};if(d.cinedor!=="set")return;
   if(d.server&&groups[d.server])pick(groups[d.server][0]);
   if(d.quality!=null&&groups[cur]&&groups[cur][d.quality])pick(groups[cur][d.quality],true);
-  if(d.pick){const [g,i]=String(d.pick).split("|");if(groups[g]&&groups[g][i])pick(groups[g][i],g===cur)}
+  if(d.pick){const ps=String(d.pick);if(ps.startsWith("v|"))pickVariant(ps.slice(2),true);else{const [g,i]=ps.split("|");if(groups[g]&&groups[g][i])pick(groups[g][i],g===cur)}}
   if(d.audio){const all=Object.values(groups).flat().filter(x=>x.audio===d.audio).sort((a,b)=>(a.source===cur?-1:1)-(b.source===cur?-1:1)||rank(b)-rank(a));if(all[0])pick(all[0],true)}
   if(d.sub!=null){capOn=Number(d.sub);applyCap();info()}
   if(d.ep&&epGo){const [a,b]=String(d.ep).split("-").map(Number);epGo(a,b)}});
@@ -1712,11 +1730,12 @@ async function applyCap(){[...V.querySelectorAll("track")].forEach(t=>t.remove()
 function closeMenu(){$("menu").classList.remove("on")}
 function menu(view){const m=$("menu");const S=groups[cur]||[];let h="";
   if(!view){h='<div class="h">⚙ সেটিংস</div>'+
-    (order().length>1?'<button class="it" data-v="sv">Server <small>'+esc(NAME[cur]||cur)+'</small></button>':"")+
+    (!MERGE&&order().length>1?'<button class="it" data-v="sv">Server <small>'+esc(NAME[cur]||cur)+'</small></button>':"")+
     (EPS.length?'<button class="it" data-v="ep">পর্ব <small>'+esc(epCur.replace(/(\d+)-(\d+)/,"S$1 E$2"))+'</small></button>':"")+
     '<button class="it" data-v="q">Quality ও ভাষা <small>'+esc(cur_s?(cur_s.format==="EMBED"?"Player":cur_s.quality+(cur_s.audio?" · "+cur_s.audio:"")):"")+'</small></button>'+
     (caps.length?'<button class="it" data-v="c">সাবটাইটেল <small>'+esc(capOn<0?"বন্ধ":(caps[capOn].label||caps[capOn].language))+'</small></button>':"")+
     '<button class="it" data-v="s">গতি <small>'+V.playbackRate+'x</small></button>'}
+  else if(view==="q"&&MERGE){h='<div class="h"><button data-v="">‹</button>Quality ও ভাষা</div>'+variants().map(x=>'<button class="it'+(cur_s&&vkey(cur_s)===x.v?" sel":"")+'" data-vv="'+esc(x.v)+'">'+esc(x.label)+(x.audio?" · "+esc(x.audio):"")+'</button>').join("")}
   else if(view==="q"){h='<div class="h"><button data-v="">‹</button>Quality ও ভাষা (সব সার্ভার)</div>'+order().map(k=>groups[k].map((x,i)=>'<button class="it'+(x===cur_s?" sel":"")+'" data-p="'+k+"|"+i+'">'+esc(x.format==="EMBED"?"Player":x.quality)+(x.audio?" · "+esc(x.audio):"")+' <small>'+esc(NAME[k]||k)+'</small></button>').join("")).join("")}
   else if(view==="c"){h='<div class="h"><button data-v="">‹</button>সাবটাইটেল</div><button class="it'+(capOn<0?" sel":"")+'" data-c="-1">বন্ধ</button>'+caps.map((c,i)=>'<button class="it'+(i===capOn?" sel":"")+'" data-c="'+i+'">'+esc(c.label||c.language||("Subtitle "+(i+1)))+'</button>').join("")}
   else if(view==="sv"){h='<div class="h"><button data-v="">‹</button>Server</div>'+order().map(k=>'<button class="it'+(k===cur?" sel":"")+'" data-sv="'+k+'">'+esc(NAME[k]||k)+' <small>'+groups[k].length+'টা লিংক</small></button>').join("")}
@@ -1727,6 +1746,7 @@ function menu(view){const m=$("menu");const S=groups[cur]||[];let h="";
   m.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>pick(S[b.dataset.q],true));
   m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{capOn=Number(b.dataset.c);applyCap();closeMenu();info();tip(capOn<0?"সাবটাইটেল বন্ধ":"সাবটাইটেল চালু")});
   m.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{V.playbackRate=Number(b.dataset.r);closeMenu();tip(V.playbackRate+"x")});
+  m.querySelectorAll("[data-vv]").forEach(b=>b.onclick=()=>{pickVariant(b.dataset.vv,true);closeMenu()});
   m.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const [g,i]=b.dataset.p.split("|");pick(groups[g][i],g===cur);closeMenu()});
   m.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{pick(groups[b.dataset.sv][0]);closeMenu()});
   m.querySelectorAll("[data-ep]").forEach(b=>b.onclick=()=>{const [a,c]=b.dataset.ep.split("-").map(Number);closeMenu();epGo&&epGo(a,c)})}
@@ -1867,7 +1887,7 @@ export default {
               ancestors = ["'self'", ...doms.flatMap((d) => ["https://" + d, "https://*." + d])].join(" ");
             }
           }
-          if (cfg.mode !== "url" && env.DB) cfg.intro = await getSetting(env, "intro", INTRO_DEFAULT);
+          if (cfg.mode !== "url" && env.DB) { cfg.intro = await getSetting(env, "intro", INTRO_DEFAULT); cfg.merge = (await getSetting(env, "view", VIEW_DEFAULT)).merge; }
           return html(embedPage(cfg), 200, secHeaders(ancestors));
         }
       }
