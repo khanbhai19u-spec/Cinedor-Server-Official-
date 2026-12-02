@@ -564,13 +564,24 @@ async function imdbInfo(env, imdb) {
 async function findByTitle(env, info) {
   return cached(`match/${info.type}/${info.imdb || info.tmdb}/${norm(info.title)}`, 3600, async () => {
     const names = [...new Set([info.title, info.original].filter((t) => t && t.length >= 2))];
-    const search = (t) => Promise.all([within(7000, settled(S1.search(t)), []), within(7000, settled(S2.search(env, t)), []), within(9000, settled(S3.search(env, t)), [])]);
-    let best = pickMatch(info, names, merge(...(await search(names[0]))));
-    if (!best && names[1]) best = pickMatch(info, names, merge(...(await search(names[1]))));
+    // Fast: the first server that has the exact title (same name, kind and year) wins right away.
+    const search = (t) => new Promise((resolve) => {
+      const lists = [[], [], []];
+      let left = 3, done = false;
+      const finish = (force) => {
+        if (done) return;
+        const r = pickMatch(info, names, merge(...lists), true);
+        if (force || (r && r.sc >= 140)) { done = true; resolve(r ? r.it : null); }
+      };
+      [[S1.search(t), 7000], [S2.search(env, t), 7000], [S3.search(env, t), 9000]].forEach(([pr, ms], i) =>
+        within(ms, settled(pr), []).then((l) => { lists[i] = l || []; left--; finish(left === 0); }));
+    });
+    let best = await search(names[0]);
+    if (!best && names[1]) best = await search(names[1]);
     return best;
   });
 }
-function pickMatch(info, names, all) {
+function pickMatch(info, names, all, withScore) {
   const want = names.map(norm);
   const wantType = info.type === "tv" ? "series" : "movie";
   const score = (it) => {
@@ -582,6 +593,7 @@ function pickMatch(info, names, all) {
     return sc;
   };
   const ranked = all.map((it) => ({ it, sc: score(it) })).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc);
+  if (withScore) return ranked.length ? ranked[0] : null;
   return ranked.length ? ranked[0].it : null;
 }
 
@@ -601,7 +613,7 @@ async function cached(name, ttl, fn) {
 }
 
 /** All play links for one title: every server at the same time, each one cached for 10 minutes. */
-async function collectStreams(env, origin, key, src, id, path, title, se, ep, also = []) {
+async function collectStreams(env, origin, key, src, id, path, title, se, ep, also = [], part = "all") {
   const none = { streams: [], captions: [] };
   const getStreams = (s, sid, spath) => cached(`st/${s}/${sid}/${se}/${ep}`, 600, () =>
     within(s === "s3" ? 12000 : 9000, s === "s3" ? S3.streams(env, sid, se, ep) : s === "s2" ? S2.streams(env, sid, se, ep) : S1.streams(sid, spath || "", se, ep), none));
@@ -609,8 +621,8 @@ async function collectStreams(env, origin, key, src, id, path, title, se, ep, al
   src = ["s2", "s3"].includes(src) ? src : "s1";
   const known = Object.fromEntries(also.filter((a) => a.source !== src).map((a) => [a.source, a]));
   const all = await Promise.all([
-    getStreams(src, id, path).catch(() => none),
-    ...Object.keys(finders).filter((k) => k !== src).map(async (k) => {
+    part === "rest" ? none : getStreams(src, id, path).catch(() => none),
+    ...(part === "main" ? [] : Object.keys(finders)).filter((k) => k !== src).map(async (k) => {
       try {
         if (known[k]) return await getStreams(k, known[k].id, known[k].path);
         if (title.length < 2) return none;
@@ -870,7 +882,8 @@ async function api(request, env, url, ctx) {
     const se = Number(p.get("season") || 0), ep = Number(p.get("episode") || 0);
     if (!id) return err(400, "BAD_ID", "id= is required.");
     // Both systems together: the site's own player (EMBED, from s3) and direct video links (s1, s2).
-    return json({ ok: true, ...(await collectStreams(env, origin, key, p.get("source"), id, p.get("path") || "", p.get("title") || "", se, ep)) });
+    const part = ["main", "rest"].includes(p.get("part")) ? p.get("part") : "all";
+    return json({ ok: true, ...(await collectStreams(env, origin, key, p.get("source"), id, p.get("path") || "", p.get("title") || "", se, ep, [], part)) });
   }
   if (path === "/v1/tmdb" || path === "/v1/find" || path === "/v1/imdb") {
     const raw = (p.get("imdb") || p.get("omdb") || p.get("id") || p.get("tmdb") || "").trim();
@@ -886,7 +899,9 @@ async function api(request, env, url, ctx) {
     const out = { ok: true, tmdb: info, match, embed, iframe: `<iframe src="${embed}" width="100%" height="100%" frameborder="0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>` };
     if (!match) return json({ ...out, streams: [], captions: [], note: "Not on our servers yet." });
     if (p.get("streams") === "0") return json(out);
-    return json({ ...out, ...(await collectStreams(env, origin, key, match.source, match.id, match.path || "", match.title, se, ep, match.also || [])) });
+    // part=main → only the best server (plays at once); part=rest → the other servers (loaded after).
+    const part = ["main", "rest"].includes(p.get("part")) ? p.get("part") : "all";
+    return json({ ...out, ...(await collectStreams(env, origin, key, match.source, match.id, match.path || "", match.title, se, ep, match.also || [], part)) });
   }
   if (path === "/v1/tv") {
     const list = await tvChannels(env);
@@ -1168,6 +1183,9 @@ details{border:1px solid var(--line);border-radius:16px;padding:13px 16px;margin
 .copybtn{flex-shrink:0;background:var(--g1);color:#fff;border:0;border-radius:999px;padding:8px 14px;font:700 14px/1 inherit;font-family:inherit;cursor:pointer}.copybtn.ok{background:#16a34a}
 .lockrow{display:flex;gap:6px;margin:6px 0}.lockrow input{padding:7px 12px;font-size:13.5px;border-radius:999px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#0f2019;color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;z-index:99}#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.vrow{margin:10px 0}.vrow>b{display:block;font-size:14px;color:var(--g1);margin-bottom:6px}.vrow .cnt{color:var(--gold);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chipb{font:600 13.5px/1 inherit;font-family:inherit;padding:8px 13px;border-radius:999px;border:1px solid var(--line2);background:#fff;color:var(--g1);cursor:pointer}.chipb.on{background:var(--g1);color:#fff;border-color:var(--g1)}
+#rowE .chips{max-height:132px;overflow:auto}
 footer{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;text-align:center}
 `;
 
@@ -1466,6 +1484,14 @@ function playerPage() {
   <div class="card" id="resCard" style="display:none"><h2>ফলাফল</h2><div class="results" id="res"></div></div>
   <div class="card" id="pCard" style="display:none;padding:14px">
     <div id="pbox" style="position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000"></div>
+    <div id="vinfo" style="display:none">
+      <h3 id="vt" style="margin:14px 0 4px"></h3>
+      <div class="vrow" id="rowS"><b>Server</b><div class="chips" id="cS"></div></div>
+      <div class="vrow" id="rowQ"><b>Quality <span class="cnt" id="nQ"></span></b><div class="chips" id="cQ"></div></div>
+      <div class="vrow" id="rowA"><b>Dub / ভাষা <span class="cnt" id="nA"></span></b><div class="chips" id="cA"></div></div>
+      <div class="vrow" id="rowC"><b>Sub <span class="cnt" id="nC"></span></b><div class="chips" id="cC"></div></div>
+      <div class="vrow" id="rowE"><b>পর্ব <span class="cnt" id="nE"></span></b><div class="chips" id="cE"></div></div>
+    </div>
     <div class="codebox" style="margin-top:12px"><button class="cp" type="button" onclick="event.stopPropagation();cdCopy(document.getElementById('code').textContent,this)">Copy</button><pre id="code"></pre></div>
     <p class="muted">এই iframe কোড আপনার ওয়েবসাইটে বসালেই একই প্লেয়ার চলবে। সবার জন্য হলে <b>App key</b> দিন।</p>
   </div>
@@ -1480,7 +1506,7 @@ function playerPage() {
   function key(){const k=$("k").value.trim();try{localStorage.setItem("cdapi_key",k)}catch(e){}return k}
   function show(path,needKey){const k=key();if(needKey&&!k){$("hint").textContent="আগে API key দিন (Panel থেকে পাওয়া cdk_… key)।";$("k").focus();return}
     const u=location.origin+path+(path.includes("?")?"&":"?")+"key="+encodeURIComponent(k||"cdk_your_key");
-    $("pCard").style.display="";$("pbox").innerHTML='<iframe src="'+esc(u)+'" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>';
+    $("pCard").style.display="";$("vinfo").style.display="none";$("pbox").innerHTML='<iframe src="'+esc(u)+'" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>';
     $("code").textContent='<iframe src="'+u+'" width="100%" height="100%" frameborder="0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
     $("pCard").scrollIntoView({behavior:"smooth",block:"start"})}
   async function go(){const v=$("q").value.trim();if(!v){$("q").focus();return}const k=kind(v);$("resCard").style.display="none";
@@ -1495,6 +1521,16 @@ function playerPage() {
       $("res").innerHTML=j.results.map((r,i)=>'<div class="res" data-i="'+i+'"><img src="'+esc(r.poster)+'" loading="lazy" alt=""><b>'+esc(r.title)+'</b><span class="muted">'+(r.year||"")+' · '+(r.type==="series"?"সিরিজ":"মুভি")+'</span></div>').join("");
       [...document.querySelectorAll(".res")].forEach(el=>el.onclick=()=>{const r=j.results[el.dataset.i];show("/embed/watch?source="+r.source+"&id="+encodeURIComponent(r.id)+"&path="+encodeURIComponent(r.path||"")+"&title="+encodeURIComponent(r.title),true)})}
     catch(e){$("hint").textContent=e.message}}
+  // Server / Quality / Dub / Sub shown here, outside the video; tapping one tells the player.
+  const send=(m)=>{const f=document.querySelector("#pbox iframe");if(f)f.contentWindow.postMessage(Object.assign({cinedor:"set"},m),"*")};
+  const bn=(n)=>String(n).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
+  function chips(id,list,lab,on,click){$(id).innerHTML=list.map((x,i)=>'<button class="chipb'+(on(x)?" on":"")+'" data-i="'+i+'">'+esc(lab(x))+'</button>').join("");[...$(id).children].forEach(b=>b.onclick=()=>click(list[b.dataset.i]))}
+  addEventListener("message",(e)=>{const d=e.data||{};if(d.cinedor!=="info")return;$("vinfo").style.display="";$("vt").textContent=d.title||"";
+    $("rowS").style.display=d.servers.length>1?"":"none";chips("cS",d.servers,x=>x.name+" ("+bn(x.count)+")",x=>x.on,x=>send({server:x.id}));
+    const qs=d.qualities;$("nQ").textContent="· "+bn(new Set(qs.map(x=>x.label)).size)+"টা";$("rowQ").style.display=qs.length?"":"none";chips("cQ",qs,x=>x.label+(x.audio?" · "+x.audio:""),x=>x.on,x=>send({quality:x.i}));
+    $("nA").textContent="· "+bn(d.audios.length)+"টা";$("rowA").style.display=d.audios.length?"":"none";chips("cA",d.audios,x=>x.name,x=>x.on,x=>send({audio:x.name}));
+    const subs=[{i:-1,label:"বন্ধ",on:!d.subs.some(x=>x.on)}].concat(d.subs);$("nC").textContent="· "+bn(d.subs.length)+"টা";$("rowC").style.display=d.subs.length?"":"none";chips("cC",subs,x=>x.label,x=>x.on,x=>send({sub:x.i}));
+    $("nE").textContent="· "+bn(d.episodes.length)+"টা";$("rowE").style.display=d.episodes.length?"":"none";chips("cE",d.episodes,x=>x.label,x=>x.on,x=>send({ep:x.id}))});
   hint();
   </script>`, "/player");
 }
@@ -1529,7 +1565,7 @@ button{font:inherit;color:#fff;background:none;border:0;cursor:pointer}
 #buf{position:absolute;left:50%;top:50%;margin:-22px 0 0 -22px;width:44px;height:44px;z-index:4;display:none}body.waiting #buf{display:block}
 /* top bar */
 #bar{position:absolute;left:0;right:0;top:0;z-index:5;display:none;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 12px 26px;background:linear-gradient(rgba(0,0,0,.7),transparent);transition:opacity .3s;opacity:0;pointer-events:none}
-body.ready #bar{display:flex}body.ready.ui #bar,body.ready.paused #bar{opacity:1;pointer-events:auto}
+#bar{display:none!important}
 #bar .t{font-weight:700;font-size:15px;margin-right:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%;text-shadow:0 1px 3px #000}
 .chip{font-size:12.5px;font-weight:700;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .chip.on{background:var(--ac);border-color:transparent}.sp{flex:1}
@@ -1546,7 +1582,7 @@ body.direct #ctl{display:block}body.direct.ui #ctl,body.direct.paused #ctl{opaci
 #vol{width:70px;accent-color:var(--ac)}@media(max-width:560px){#vol{display:none}}
 #big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:76px;height:76px;border-radius:50%;background:var(--ac);display:none;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #big .ic{width:34px;height:34px;margin-left:4px}body.direct.paused:not(.waiting) #big{display:grid}
-#wm{position:absolute;right:14px;top:14px;z-index:3;width:30px;height:30px;border-radius:50%;opacity:.6;display:none}body.direct #wm{display:block}body.nologo #wm{display:none!important}
+#wm{display:none!important}
 #tip{position:absolute;top:50%;transform:translateY(-50%);z-index:6;font-weight:800;font-size:15px;background:rgba(0,0,0,.6);padding:8px 16px;border-radius:999px;display:none}
 /* settings menu */
 #menu{position:absolute;right:12px;bottom:64px;z-index:7;width:min(300px,calc(100% - 24px));max-height:calc(100% - 90px);overflow:auto;background:rgba(14,22,18,.94);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:6px;display:none;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
@@ -1627,19 +1663,38 @@ function play(s,keepTime){if(introPending){gateS=s;$("cover").style.display="non
   B.classList.toggle("direct",s.format!=="EMBED");
   if(s.format==="EMBED"){V.pause();V.removeAttribute("src");V.style.display="none";const f=document.createElement("iframe");f.id="emb";f.src=s.play;f.allowFullscreen=true;f.setAttribute("allow","autoplay; fullscreen; encrypted-media; picture-in-picture");V.after(f);return}
   V.style.display="";const isH=s.format==="HLS"||/\\.m3u8(\\?|$)/i.test(s.play);
-  if(isH&&window.Hls&&Hls.isSupported()){hls=new Hls({maxBufferLength:30});hls.loadSource(s.play);hls.attachMedia(V);hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)next()})}else V.src=s.play;
+  if(isH&&window.Hls&&Hls.isSupported()){hls=new Hls({maxBufferLength:20,startFragPrefetch:true,capLevelToPlayerSize:true,abrEwmaDefaultEstimate:3e6,enableWorker:true});hls.loadSource(s.play);hls.attachMedia(V);hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)next()})}else V.src=s.play;
   V.onerror=()=>next();V.addEventListener("loadedmetadata",function once(){V.removeEventListener("loadedmetadata",once);if(at>1)V.currentTime=at;else askResume();applyCap()});
   if(OPT.autoplay)V.play().catch(()=>{V.muted=true;V.play().then(()=>$("unmute").classList.add("on")).catch(()=>B.classList.add("paused"))})}
 function next(){tried.add(cur_s);const n=Object.values(groups).flat().find(x=>!tried.has(x));if(n){tip("পরের লিংক চেষ্টা হচ্ছে…");pick(n)}else say("এই ভিডিও এখন চলছে না। অন্য সার্ভার বা একটু পরে চেষ্টা করুন।",true)}
-function pick(s,keep){cur_s=s;cur=s.source||"link";[...$("srv").children].forEach(b=>b.classList.toggle("on",b.dataset.s===cur));play(s,keep)}
-function load(streams,captions){
-  tried=new Set();streams=(streams||[]).filter(s=>s.play).sort((a,b)=>rank(b)-rank(a));
-  if(!streams.length){say("এই ভিডিও এখনো Cinedor-এ আসেনি।",true);return false}
-  groups={};streams.forEach(s=>(groups[s.source||"link"]=groups[s.source||"link"]||[]).push(s));
-  const order=Object.keys(groups).sort((a,b)=>rank(groups[b][0])-rank(groups[a][0]));
-  $("srv").innerHTML=order.length>1?order.map(k=>'<button class="chip" data-s="'+k+'">'+(NAME[k]||k)+'</button>').join(" "):"";
-  [...$("srv").children].forEach(b=>b.onclick=()=>pick(groups[b.dataset.s][0]));
-  setCaps(captions||[]);B.classList.add("ready");pick(groups[order[0]][0]);poke();return true}
+function pick(s,keep){cur_s=s;cur=s.source||"link";play(s,keep);info()}
+// ---------- talk to the page around the player (Player page shows Server / Quality / Dub / Sub outside the video)
+let EPS=[],epGo=null,epCur="";
+function info(){try{if(parent===window)return;const cs=groups[cur]||[];
+  parent.postMessage({cinedor:"info",title:$("bt").textContent,
+    servers:order().map(k=>({id:k,name:NAME[k]||k,on:k===cur,count:groups[k].length})),
+    qualities:cs.map((x,i)=>({i,label:x.format==="EMBED"?"Player":x.quality,audio:x.audio||"",on:x===cur_s})),
+    audios:[...new Set(Object.values(groups).flat().map(x=>x.audio).filter(Boolean))].map(a=>({name:a,on:!!cur_s&&cur_s.audio===a})),
+    subs:caps.map((c,i)=>({i,label:c.label||c.language||("Subtitle "+(i+1)),on:i===capOn})),
+    episodes:EPS.map(([a,b])=>({id:a+"-"+b,label:"S"+a+" E"+b,on:epCur===a+"-"+b}))},"*")}catch(e){}}
+addEventListener("message",(e)=>{const d=e.data||{};if(d.cinedor!=="set")return;
+  if(d.server&&groups[d.server])pick(groups[d.server][0]);
+  if(d.quality!=null&&groups[cur]&&groups[cur][d.quality])pick(groups[cur][d.quality],true);
+  if(d.audio){const all=Object.values(groups).flat().filter(x=>x.audio===d.audio).sort((a,b)=>(a.source===cur?-1:1)-(b.source===cur?-1:1)||rank(b)-rank(a));if(all[0])pick(all[0],true)}
+  if(d.sub!=null){capOn=Number(d.sub);applyCap();info()}
+  if(d.ep&&epGo){const [a,b]=String(d.ep).split("-").map(Number);epGo(a,b)}});
+function sortG(){Object.values(groups).forEach(l=>l.sort((a,b)=>rank(b)-rank(a)))}
+const order=()=>Object.keys(groups).sort((a,b)=>rank(groups[b][0])-rank(groups[a][0]));
+// First list plays at once; more servers are added when they arrive (more=true).
+function load(streams,captions,more){
+  streams=(streams||[]).filter(s=>s.play);
+  if(!more){tried=new Set();groups={};setCaps([])}
+  streams.forEach(s=>{const g=s.source||"link";if(!(groups[g]||[]).some(x=>x.play===s.play))(groups[g]=groups[g]||[]).push(s)});sortG();
+  if(captions&&captions.length)setCaps(caps.concat(captions));
+  if(!Object.keys(groups).length){if(more!=="wait")say("এই ভিডিও এখনো Cinedor-এ আসেনি।",true);return false}
+  B.classList.add("ready");
+  if(!cur_s||(!more)){pick(groups[order()[0]][0]);poke()}
+  info();return true}
 function title(t){$("ct").textContent=t;$("bt").textContent=t;document.title=t+" · Cinedor"}
 // ---------- subtitles (SRT or VTT, through the proxy so any site's file works)
 function setCaps(list){const seen=new Set();caps=list.filter(c=>c.url&&!seen.has(c.url)&&seen.add(c.url));capOn=-1;$("cc").style.display=caps.length?"":"none";
@@ -1655,17 +1710,23 @@ async function applyCap(){[...V.querySelectorAll("track")].forEach(t=>t.remove()
 function closeMenu(){$("menu").classList.remove("on")}
 function menu(view){const m=$("menu");const S=groups[cur]||[];let h="";
   if(!view){h='<div class="h">⚙ সেটিংস</div>'+
+    (order().length>1?'<button class="it" data-v="sv">Server <small>'+esc(NAME[cur]||cur)+'</small></button>':"")+
+    (EPS.length?'<button class="it" data-v="ep">পর্ব <small>'+esc(epCur.replace(/(\d+)-(\d+)/,"S$1 E$2"))+'</small></button>':"")+
     '<button class="it" data-v="q">Quality ও ভাষা <small>'+esc(cur_s?(cur_s.format==="EMBED"?"Player":cur_s.quality+(cur_s.audio?" · "+cur_s.audio:"")):"")+'</small></button>'+
     (caps.length?'<button class="it" data-v="c">সাবটাইটেল <small>'+esc(capOn<0?"বন্ধ":(caps[capOn].label||caps[capOn].language))+'</small></button>':"")+
     '<button class="it" data-v="s">গতি <small>'+V.playbackRate+'x</small></button>'}
   else if(view==="q"){h='<div class="h"><button data-v="">‹</button>Quality ও ভাষা</div>'+S.map((x,i)=>'<button class="it'+(x===cur_s?" sel":"")+'" data-q="'+i+'">'+esc(x.format==="EMBED"?"Player":x.quality)+(x.audio?" · "+esc(x.audio):"")+' <small>'+x.format+'</small></button>').join("")}
   else if(view==="c"){h='<div class="h"><button data-v="">‹</button>সাবটাইটেল</div><button class="it'+(capOn<0?" sel":"")+'" data-c="-1">বন্ধ</button>'+caps.map((c,i)=>'<button class="it'+(i===capOn?" sel":"")+'" data-c="'+i+'">'+esc(c.label||c.language||("Subtitle "+(i+1)))+'</button>').join("")}
+  else if(view==="sv"){h='<div class="h"><button data-v="">‹</button>Server</div>'+order().map(k=>'<button class="it'+(k===cur?" sel":"")+'" data-sv="'+k+'">'+esc(NAME[k]||k)+' <small>'+groups[k].length+'টা লিংক</small></button>').join("")}
+  else if(view==="ep"){h='<div class="h"><button data-v="">‹</button>পর্ব</div>'+EPS.map(([a,b])=>'<button class="it'+(epCur===a+"-"+b?" sel":"")+'" data-ep="'+a+"-"+b+'">S'+a+' E'+b+'</button>').join("")}
   else if(view==="s"){h='<div class="h"><button data-v="">‹</button>গতি</div>'+[0.5,0.75,1,1.25,1.5,2].map(r=>'<button class="it'+(V.playbackRate===r?" sel":"")+'" data-r="'+r+'">'+r+'x</button>').join("")}
   m.innerHTML=h;m.classList.add("on");
   m.querySelectorAll("[data-v]").forEach(b=>b.onclick=(e)=>{e.stopPropagation();menu(b.dataset.v)});
   m.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>pick(S[b.dataset.q],true));
-  m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{capOn=Number(b.dataset.c);applyCap();closeMenu();tip(capOn<0?"সাবটাইটেল বন্ধ":"সাবটাইটেল চালু")});
-  m.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{V.playbackRate=Number(b.dataset.r);closeMenu();tip(V.playbackRate+"x")})}
+  m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{capOn=Number(b.dataset.c);applyCap();closeMenu();info();tip(capOn<0?"সাবটাইটেল বন্ধ":"সাবটাইটেল চালু")});
+  m.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{V.playbackRate=Number(b.dataset.r);closeMenu();tip(V.playbackRate+"x")});
+  m.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{pick(groups[b.dataset.sv][0]);closeMenu()});
+  m.querySelectorAll("[data-ep]").forEach(b=>b.onclick=()=>{const [a,c]=b.dataset.ep.split("-").map(Number);closeMenu();epGo&&epGo(a,c)})}
 $("st").onclick=(e)=>{e.stopPropagation();$("menu").classList.contains("on")?closeMenu():menu()};
 $("cc").onclick=(e)=>{e.stopPropagation();menu("c")};
 // ---------- controls
@@ -1718,23 +1779,27 @@ function setNext(fn,prevFn){nextFn=fn;unCancel=false;$("nxb").style.display=fn?"
 // ---------- sources
 async function byId(){
   const isImdb=C.mode==="imdb";
-  const j=await call("/v1/find?"+(isImdb?"imdb="+C.id:"id="+C.id+"&type="+C.type)+"&season="+C.se+"&episode="+C.ep);const tv=j.tmdb.type==="tv";
+  const q="/v1/find?"+(isImdb?"imdb="+C.id:"id="+C.id+"&type="+C.type)+"&season="+C.se+"&episode="+C.ep;
+  const j=await call(q+"&part=main");const tv=j.tmdb.type==="tv";
   title(OPT.title||(j.tmdb.title+(tv?" · S"+C.se+" E"+C.ep:"")));resumeKey="cdr:"+C.mode+":"+C.id+":"+(tv?C.se+"-"+C.ep:"");
   if(j.tmdb.poster){$("cover").style.backgroundImage="linear-gradient(rgba(6,17,13,.6),rgba(6,17,13,.85)),url("+j.tmdb.poster+")";if(!OPT.poster)V.poster=j.tmdb.poster}
-  if(tv){const go=(s,e)=>location.href=(isImdb?"/embed/imdb/"+C.id:"/embed/tv/"+C.id)+"/"+s+"/"+e+location.search;setNext(()=>go(C.se,C.ep+1),C.ep>1?()=>go(C.se,C.ep-1):null)}
+  if(tv){const go=(s,e)=>location.href=(isImdb?"/embed/imdb/"+C.id:"/embed/tv/"+C.id)+"/"+s+"/"+e+location.search;setNext(()=>go(C.se,C.ep+1),C.ep>1?()=>go(C.se,C.ep-1):null);epGo=go;epCur=C.se+"-"+C.ep}
   if(!j.match){say("এই টাইটেল এখনো Cinedor-এ নেই।",true);return}
-  load(j.streams,j.captions)}
+  load(j.streams,j.captions,j.streams.length?false:"wait");
+  // The other servers load in the background and are added to the list when ready.
+  call(q+"&part=rest").then(r=>load(r.streams,r.captions,true)).catch(()=>{if(!Object.keys(groups).length)say("এই ভিডিও এখন চলছে না। একটু পরে চেষ্টা করুন।",true)})}
 async function bySource(){
   title(OPT.title||C.title||"Cinedor");
   const d=await call("/v1/detail?source="+encodeURIComponent(C.source)+"&id="+encodeURIComponent(C.id)+"&path="+encodeURIComponent(C.path||""));
   if(d.item&&d.item.poster){$("cover").style.backgroundImage="linear-gradient(rgba(6,17,13,.6),rgba(6,17,13,.85)),url("+d.item.poster+")";if(!OPT.poster)V.poster=d.item.poster}
   const eps=(d.seasons||[]).flatMap(s=>s.episodes.map(e=>[s.season,e]));const name=OPT.title||C.title||d.item?.title||"Cinedor";
   const run=async(se,ep)=>{say("লোড হচ্ছে…");title(name+(se?" · S"+se+" E"+ep:""));resumeKey="cdr:"+C.source+":"+C.id+":"+(se?se+"-"+ep:"");
-    const j=await call("/v1/streams?source="+encodeURIComponent(C.source)+"&id="+encodeURIComponent(C.id)+"&path="+encodeURIComponent(C.path||"")+"&title="+encodeURIComponent(name)+"&season="+se+"&episode="+ep);
-    if(se){const i=eps.findIndex(x=>x[0]==se&&x[1]==ep);const n=eps[i+1],p=eps[i-1];setNext(n?()=>run(n[0],n[1]):null,p?()=>run(p[0],p[1]):null);
-      const sel='<select class="chip" id="epsel" aria-label="Episode">'+eps.map(([s,e])=>'<option value="'+s+'-'+e+'"'+(s==se&&e==ep?" selected":"")+' style="color:#000">S'+s+' E'+e+'</option>').join("")+'</select>';
-      $("epn").insertAdjacentHTML("afterbegin",sel+" ");$("epsel").onchange=()=>{const [a,b]=$("epsel").value.split("-").map(Number);run(a,b)}}
-    load(j.streams,j.captions)};
+    const q="/v1/streams?source="+encodeURIComponent(C.source)+"&id="+encodeURIComponent(C.id)+"&path="+encodeURIComponent(C.path||"")+"&title="+encodeURIComponent(name)+"&season="+se+"&episode="+ep;
+    const j=await call(q+"&part=main");cur_s=null;groups={};tried=new Set();setCaps([]);
+    if(se){const i=eps.findIndex(x=>x[0]==se&&x[1]==ep);const n=eps[i+1],p=eps[i-1];setNext(n?()=>run(n[0],n[1]):null,p?()=>run(p[0],p[1]):null);epCur=se+"-"+ep}
+    load(j.streams,j.captions,j.streams.length?false:"wait");
+    call(q+"&part=rest").then(r=>{if(epCur===(se?se+"-"+ep:""))load(r.streams,r.captions,true)}).catch(()=>{if(!Object.keys(groups).length)say("এই ভিডিও এখন চলছে না। একটু পরে চেষ্টা করুন।",true)})};
+  EPS=eps;epGo=(a,b)=>run(a,b).catch(e=>say(e.message,true));
   if(eps.length){const st=eps.find(x=>x[0]==C.se&&x[1]==C.ep)||eps[0];await run(st[0],st[1])}else await run(0,0)}
 function byUrl(){const u=C.url;if(!/^https?:\\/\\//.test(u)){say("ভিডিও লিংক দিন (https://…)।",true);return}
   title(OPT.title||decodeURIComponent(u.split("/").pop().split("?")[0]).slice(0,60)||"Video");resumeKey="cdr:url:"+u.slice(0,200);
