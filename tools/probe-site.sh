@@ -44,6 +44,7 @@ if [ -n "${EXTRA_URLS:-}" ]; then
   k=0
   for u in $EXTRA_URLS; do
     k=$((k+1))
+    sleep 12   # the site allows only a few requests at a time (429, retry-after 10)
     curl -sS -m 30 -A "$UA" -H "Referer: $SITE/" -D "$OUT/extra/$k.headers" -o "$OUT/extra/$k.body" "$u" -w "$k %{http_code} $u -> %{redirect_url}\n" >> "$OUT/extra/index.txt" 2>&1
     curl -sSL -m 30 -A "$UA" -H "Referer: $SITE/" -o "$OUT/extra/$k.final" "$u" -w "$k-final %{http_code} %{url_effective}\n" >> "$OUT/extra/index.txt" 2>&1
     for s in $(grep -oE 'src="[^"]+\.js[^"]*"' "$OUT/extra/$k.final" | sed 's/src="//;s/"$//' | head -8); do
