@@ -7,7 +7,7 @@ on:
         required: true
         default: "https://movienestbd.best"
 permissions:
-  contents: read
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -15,8 +15,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Save pages and scripts
         run: bash tools/probe-site.sh "${{ inputs.site }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: probe
-          path: probe
-          retention-days: 3
+      # Results go to a separate "probe" branch (main is not touched).
+      - name: Save results to the probe branch
+        run: |
+          mkdir -p /tmp/out && cp -r probe /tmp/out/
+          cd /tmp/out
+          git init -q -b probe
+          git config user.name "probe-bot"
+          git config user.email "probe-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "Probe of ${{ inputs.site }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" probe
