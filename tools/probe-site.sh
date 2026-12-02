@@ -54,3 +54,4 @@ if [ -n "${EXTRA_URLS:-}" ]; then
     grep -hoE 'https?://[^"'"'"' <>\\]+\.(m3u8|mp4|mkv)[^"'"'"' <>\\]*' "$OUT/extra/$k".* >> "$OUT/extra/video_hints.txt" 2>/dev/null
   done
 fi
+exit 0
