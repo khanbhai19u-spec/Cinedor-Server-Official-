@@ -4,7 +4,8 @@
  * One Cloudflare Worker that is everything at once:
  *   /                 website + documentation
  *   /panel            owner panel: make keys, turn them off, see use, test videos
- *   /player           test player (needs a key)
+ *   /player           test player (needs a key) + TMDB iframe maker
+ *   /embed/...        TMDB id player for an iframe: /embed/movie/550, /embed/tv/1399/1/1
  *   /v1/...           the API (needs a key)
  *
  * Content comes from three sources, merged into one answer:
@@ -14,7 +15,7 @@
  * Setup (see README.md): Cloudflare → Workers → Create → paste this file → Deploy, then
  *   Settings → Bindings → D1 database, name it  DB
  *   Settings → Variables → Secret  ADMIN_PASSWORD  (your panel password)
- *   (optional) Variable SERVER2_URL, TV_PLAYLISTS
+ *   (optional) Variable SERVER2_URL, TV_PLAYLISTS, TMDB_KEY
  */
 
 const VERSION = "1.0";
@@ -423,6 +424,93 @@ function merge(...lists) {
 }
 async function settled(p) { try { return await p; } catch (_) { return []; } }
 
+// ------------------------------------------------------------------ TMDB id → title → our servers
+
+/** Name, year and poster for a TMDB id. Uses TMDB itself when TMDB_KEY is set, otherwise Wikidata (free, no key). */
+async function tmdbInfo(env, type, id) {
+  const kind = type === "tv" ? "tv" : "movie";
+  const cache = caches.default;
+  const ck = new Request(`https://cache.cinedor/tmdb/${kind}/${id}`);
+  const hit = await cache.match(ck);
+  if (hit) return hit.json();
+  let info = null;
+  const tk = (env.TMDB_KEY || "").trim();
+  if (tk) {
+    const v4 = tk.length > 60;
+    const r = await fetch(`https://api.themoviedb.org/3/${kind}/${id}?language=en-US${v4 ? "" : "&api_key=" + encodeURIComponent(tk)}`,
+      { headers: v4 ? { Authorization: "Bearer " + tk, Accept: "application/json" } : { Accept: "application/json" } });
+    if (r.ok) {
+      const d = await r.json();
+      info = {
+        tmdb: Number(id), type: kind, title: d.title || d.name || "", original: d.original_title || d.original_name || "",
+        year: (d.release_date || d.first_air_date || "").slice(0, 4), overview: d.overview || "",
+        poster: d.poster_path ? "https://image.tmdb.org/t/p/w500" + d.poster_path : "",
+        seasons: (d.seasons || []).filter((x) => x.season_number > 0).map((x) => ({ season: x.season_number, episodes: x.episode_count })),
+      };
+    }
+  }
+  if (!info) {
+    const prop = kind === "tv" ? "P4983" : "P4947";
+    const q = `SELECT ?l ?o ?d WHERE { ?i wdt:${prop} "${id}". OPTIONAL{?i rdfs:label ?l FILTER(lang(?l)="en")} OPTIONAL{?i wdt:P1476 ?o} OPTIONAL{?i wdt:P577 ?d} } LIMIT 5`;
+    const r = await fetch("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(q),
+      { headers: { Accept: "application/sparql-results+json", "User-Agent": "CinedorAPI/1.0" } });
+    if (r.ok) {
+      const rows = (await r.json()).results?.bindings || [];
+      if (rows.length) {
+        const years = rows.map((x) => (x.d?.value || "").slice(0, 4)).filter(Boolean).sort();
+        info = { tmdb: Number(id), type: kind, title: rows[0].l?.value || rows[0].o?.value || "", original: rows[0].o?.value || "",
+          year: years[0] || "", overview: "", poster: "", seasons: [] };
+      }
+    }
+  }
+  if (!info || !info.title) return null;
+  await cache.put(ck, new Response(JSON.stringify(info), { headers: { "Cache-Control": "public, max-age=86400" } }));
+  return info;
+}
+
+/** Best match for a TMDB title across all three servers (same name, same kind, closest year). */
+async function findByTitle(env, info) {
+  const names = [...new Set([info.title, info.original].filter((t) => t && t.length >= 2))];
+  const lists = await Promise.all(names.flatMap((t) => [settled(S1.search(t)), settled(S2.search(env, t)), settled(S3.search(env, t))]));
+  const all = merge(...lists);
+  const want = names.map(norm);
+  const wantType = info.type === "tv" ? "series" : "movie";
+  const score = (it) => {
+    const n = norm(it.title);
+    let sc = want.includes(n) ? 100 : want.some((w) => w && (n.startsWith(w + " ") || w.startsWith(n + " "))) ? 40 : 0;
+    if (!sc) return 0;
+    if (it.type === wantType) sc += 20; else if (it.type === "short") sc -= 30; else sc -= 15;
+    if (info.year && it.year) sc += it.year === info.year ? 25 : Math.abs(Number(it.year) - Number(info.year)) <= 1 ? 10 : -20;
+    return sc;
+  };
+  const ranked = all.map((it) => ({ it, sc: score(it) })).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc);
+  return ranked.length ? ranked[0].it : null;
+}
+
+/** All play links for one title: its own server first, then the same title on the other servers. */
+async function collectStreams(env, origin, key, src, id, path, title, se, ep, also = []) {
+  const getStreams = (s, sid, spath) =>
+    s === "s3" ? S3.streams(env, sid, se, ep) : s === "s2" ? S2.streams(env, sid, se, ep) : S1.streams(sid, spath || "", se, ep);
+  const finders = { s1: (t) => S1.search(t), s2: (t) => S2.search(env, t), s3: (t) => S3.search(env, t) };
+  src = ["s2", "s3"].includes(src) ? src : "s1";
+  const known = Object.fromEntries(also.filter((a) => a.source !== src).map((a) => [a.source, a]));
+  const main = await getStreams(src, id, path).catch(() => ({ streams: [], captions: [] }));
+  const extras = await Promise.all(Object.keys(finders).filter((k) => k !== src).map(async (k) => {
+    try {
+      if (known[k]) return await getStreams(k, known[k].id, known[k].path);
+      if (title.length < 2) return { streams: [], captions: [] };
+      const m = (await finders[k](title)).find((o) => norm(o.title) === norm(title));
+      return m ? await getStreams(k, m.id, m.path) : { streams: [], captions: [] };
+    } catch (_) { return { streams: [], captions: [] }; }
+  }));
+  const all = [main, ...extras];
+  const streams = all.flatMap((x) => x.streams || []).map((s) => withPlay(origin, key, s));
+  return { streams, captions: all.flatMap((x) => x.captions || []), languages: [...new Set(streams.map((s) => s.audio || "Original"))] };
+}
+function embedUrl(origin, type, id, se, ep, key) {
+  return `${origin}/embed/${type === "tv" ? `tv/${id}/${se || 1}/${ep || 1}` : `movie/${id}`}${key ? "?key=" + encodeURIComponent(key) : ""}`;
+}
+
 // ------------------------------------------------------------------ live TV
 
 let tvCache = { at: 0, list: [] };
@@ -628,26 +716,25 @@ async function api(request, env, url, ctx) {
     return json({ ok: true, source: ["s2", "s3"].includes(source) ? source : "s1", ...d });
   }
   if (path === "/v1/streams") {
-    const source = p.get("source"), id = p.get("id") || "";
+    const id = p.get("id") || "";
     const se = Number(p.get("season") || 0), ep = Number(p.get("episode") || 0);
     if (!id) return err(400, "BAD_ID", "id= is required.");
     // Both systems together: the site's own player (EMBED, from s3) and direct video links (s1, s2).
-    const getStreams = (src, sid, spath) =>
-      src === "s3" ? S3.streams(env, sid, se, ep) : src === "s2" ? S2.streams(env, sid, se, ep) : S1.streams(sid, spath || "", se, ep);
-    const finders = { s1: (t) => S1.search(t), s2: (t) => S2.search(env, t), s3: (t) => S3.search(env, t) };
-    const src = ["s2", "s3"].includes(source) ? source : "s1";
-    const title = p.get("title") || "";
-    const main = await getStreams(src, id, p.get("path") || "");
-    // Also the same title from the other sources (by name): direct links + embed, all together.
-    const extras = title.length >= 2 ? await Promise.all(Object.keys(finders).filter((k) => k !== src).map(async (k) => {
-      try {
-        const m = (await finders[k](title)).find((o) => norm(o.title) === norm(title));
-        return m ? await getStreams(k, m.id, m.path) : { streams: [], captions: [] };
-      } catch (_) { return { streams: [], captions: [] }; }
-    })) : [];
-    const all = [main, ...extras];
-    const streams = all.flatMap((x) => x.streams).map((s) => withPlay(origin, key, s));
-    return json({ ok: true, streams, captions: all.flatMap((x) => x.captions), languages: [...new Set(streams.map((s) => s.audio || "Original"))] });
+    return json({ ok: true, ...(await collectStreams(env, origin, key, p.get("source"), id, p.get("path") || "", p.get("title") || "", se, ep)) });
+  }
+  if (path === "/v1/tmdb") {
+    const id = (p.get("id") || p.get("tmdb") || "").replace(/\D/g, "");
+    const type = p.get("type") === "tv" ? "tv" : "movie";
+    const se = Number(p.get("season") || (type === "tv" ? 1 : 0)), ep = Number(p.get("episode") || (type === "tv" ? 1 : 0));
+    if (!id) return err(400, "BAD_ID", "id= (TMDB id) is required, e.g. /v1/tmdb?id=550&type=movie");
+    const info = await tmdbInfo(env, type, id);
+    if (!info) return err(404, "TMDB_NOT_FOUND", "This TMDB id was not found. Check the id and the type (movie / tv).");
+    const match = await findByTitle(env, info);
+    const embed = embedUrl(origin, type, id, se, ep, key);
+    const out = { ok: true, tmdb: info, match, embed, iframe: `<iframe src="${embed}" width="100%" height="100%" frameborder="0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>` };
+    if (!match) return json({ ...out, streams: [], captions: [], note: "Not on our servers yet." });
+    if (p.get("streams") === "0") return json(out);
+    return json({ ...out, ...(await collectStreams(env, origin, key, match.source, match.id, match.path || "", match.title, se, ep, match.also || [])) });
   }
   if (path === "/v1/tv") {
     const list = await tvChannels(env);
@@ -851,7 +938,7 @@ pre{margin:0;background:rgba(3,4,12,.72);border:1px solid var(--line);border-rad
 .out{display:none;margin-top:10px;max-height:320px;overflow:auto;font-size:12px}
 /* misc */
 table{width:100%;border-collapse:collapse;font-size:13.5px}th{text-align:left;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:1.1px;padding:9px 8px}td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:top}
-.scroll{overflow-x:auto}.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#d3d9ea;word-break:break-all}.copy{cursor:pointer}.copy.ok::after{content:" ✓";color:var(--green)}
+td code{word-break:break-all;white-space:normal}.scroll{overflow-x:auto}.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#d3d9ea;word-break:break-all}.copy{cursor:pointer}.copy.ok::after{content:" ✓";color:var(--green)}
 .muted{color:var(--muted);font-size:13px}.dim{color:var(--dim)}.bad{color:var(--bad)}.good{color:var(--green)}
 .pill{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;letter-spacing:.8px;white-space:nowrap}.pill.on{background:rgba(52,211,153,.14);color:var(--green)}.pill.off{background:rgba(251,113,133,.14);color:var(--bad)}.pill.new{background:rgba(255,255,255,.12)}
 details{border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:9px 0;background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.015));box-shadow:var(--rim)}summary{cursor:pointer;font-weight:800}details[open] summary{margin-bottom:6px}
@@ -949,7 +1036,7 @@ for link in s["streams"]:
     <div class="banner" id="banner"><span><span class="dot"></span>সার্ভার চেক করা হচ্ছে…</span><a class="muted" href="/status">বিস্তারিত →</a></div>
   </section>
 
-  <div class="toc"><a href="#start">শুরু</a><a href="#key">Key</a><a href="#play">চালানো</a><a href="#endpoints">API</a><a href="#code">কোড</a><a href="#errors">Error</a><a href="#faq">প্রশ্ন</a></div>
+  <div class="toc"><a href="#start">শুরু</a><a href="#key">Key</a><a href="#play">চালানো</a><a href="#embed">TMDB iframe</a><a href="#endpoints">API</a><a href="#code">কোড</a><a href="#errors">Error</a><a href="#faq">প্রশ্ন</a></div>
 
   <section id="start" class="card">
     <div class="slabel">Get started</div><h2>৩টা ধাপে শুরু</h2>
@@ -984,6 +1071,20 @@ for link in s["streams"]:
     <p class="muted">💡 সিরিজে <code>season</code> ও <code>episode</code> দিন। <code>title</code> দিলে সব সার্ভারের একই মুভির লিংক একসাথে আসে — বেশি quality ও ভাষা।</p>
   </section>
 
+  <section id="embed" class="card">
+    <div class="slabel">TMDB embed</div><h2>TMDB ID দিয়ে iframe</h2>
+    <p>শুধু TMDB ID বসালেই প্লেয়ার তৈরি। Cinedor নিজে নাম খুঁজে সবচেয়ে ভালো সার্ভারের ভিডিও চালায়। না চললে নিজে থেকে পরের সার্ভারে যায়।</p>
+    <table>
+      <tr><th>কী</th><th>লিংক</th></tr>
+      <tr><td>Movie</td><td><code>/embed/movie/{tmdb_id}?key=…</code></td></tr>
+      <tr><td>TV / Series</td><td><code>/embed/tv/{tmdb_id}/{season}/{episode}?key=…</code></td></tr>
+    </table>
+    ${codebox(`<iframe src="${origin}/embed/movie/550?key=cdk_your_key"\n  width="100%" height="100%" frameborder="0"\n  allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>`)}
+    <p class="muted">💡 ভেতরে Server 1/2/3 আর quality বদলানোর বোতাম আছে। সিরিজে "পরের" বোতাম আছে, আর পর্ব শেষ হলে পরের পর্ব নিজে থেকে চালু হয়।</p>
+    <p class="muted">💡 ওয়েবসাইটে অনেকে দেখবে, তাই iframe-এ <b>App key</b> (সব ডিভাইসে চলে) ব্যবহার করুন। সাধারণ key শুধু প্রথম যে দেখে তার ডিভাইসে চলবে।</p>
+    <a class="btn ghost" href="/player#tmdbCard">▶ iframe বানান ও টেস্ট করুন</a>
+  </section>
+
   <section id="endpoints" class="card">
     <div class="slabel">Reference</div><h2>সব API</h2>
     <p class="muted">নিচে key বসিয়ে প্রতিটা এখানেই চালিয়ে দেখুন।</p>
@@ -994,6 +1095,7 @@ for link in s["streams"]:
     ${ep({ id: "e-search", path: "/v1/search", example: "/v1/search?q=dark", params: [["q", "যা খুঁজবেন (২+ অক্ষর)"]], bn: "সব সার্ভারে একসাথে খোঁজা। প্রতিটায় <code>source</code>, <code>id</code>, <code>path</code>, পোস্টার, সাল, ধরন।" })}
     ${ep({ id: "e-detail", path: "/v1/detail", example: "/v1/detail?source=s1&id=&path=", params: [["source", "s1 / s2 / s3"], ["id", "খোঁজার ফলাফলের id"], ["path", "দরকারে (খোঁজায় থাকে)"]], bn: "গল্প, সিজন ও পর্ব, অভিনেতা।" })}
     ${ep({ id: "e-streams", path: "/v1/streams", example: "/v1/streams?source=s1&id=&title=Dark&season=1&episode=1", params: [["source, id, path", "খোঁজা থেকে"], ["title", "দিলে অন্য সার্ভারের লিংকও আসে"], ["season, episode", "সিরিজের জন্য"]], bn: "চালানোর সব লিংক: quality, format, ভাষা, আর প্লেয়ারে দেওয়ার মতো <code>play</code> লিংক। সাবটাইটেল <code>captions</code>-এ।" })}
+    ${ep({ id: "e-tmdb", path: "/v1/tmdb", example: "/v1/tmdb?id=550&type=movie", params: [["id", "TMDB id"], ["type", "movie / tv"], ["season, episode", "tv হলে"], ["streams=0", "শুধু মিল আর iframe, লিংক ছাড়া"]], bn: "TMDB ID দিয়ে খোঁজা। নাম মিলিয়ে সব সার্ভারে খুঁজে দেয় — সাথে <code>embed</code> লিংক, তৈরি <code>iframe</code> কোড আর সব <code>play</code> লিংক।" })}
     ${ep({ id: "e-tv", path: "/v1/tv", example: "/v1/tv?q=sports", params: [["q", "নাম দিয়ে ছাঁকা (ইচ্ছামতো)"]], bn: "Live TV-এর সব চ্যানেল, ব্যাকআপ লিংক আর <code>play</code> লিংকসহ।" })}
     ${ep({ id: "e-check", path: "/v1/check", example: "/v1/check?url=https%3A%2F%2Fexample.com%2Fv.m3u8", params: [["url", "যে ভিডিও লিংক চেক করবেন"], ["referer", "দরকারে"]], bn: "একটা ভিডিও লিংক এখন চলছে কিনা।" })}
   </section>
@@ -1048,6 +1150,14 @@ function playerPage() {
     <label>খুঁজুন<input id="q" placeholder="নাম" onkeydown="if(event.key==='Enter')go()"></label>
     <button class="primary" onclick="go()">Search</button></div>
     <p id="msg" class="muted"></p></div>
+  <div class="card" id="tmdbCard"><div class="slabel">TMDB → iframe</div><h2>TMDB ID দিয়ে চালান</h2>
+    <p class="muted">TMDB ID দিন, সাথে সাথে iframe কোড তৈরি হবে আর নিচে ভিডিও চলবে।</p>
+    <div class="form"><label>ধরন<select id="tt" onchange="tm()"><option value="movie">Movie</option><option value="tv">TV / Series</option></select></label>
+      <label>TMDB ID<input id="ti" inputmode="numeric" placeholder="550" oninput="tm()"></label>
+      <label class="tvx">Season<input id="ts" type="number" min="1" value="1" oninput="tm()"></label><label class="tvx">Episode<input id="te" type="number" min="1" value="1" oninput="tm()"></label></div>
+    <div class="codebox"><button class="cp" type="button" onclick="navigator.clipboard.writeText($('tcode').textContent);this.textContent='Copied ✓'">Copy</button><pre id="tcode">TMDB ID দিন…</pre></div>
+    <button class="primary" type="button" onclick="tplay()">▶ এখানে চালান</button>
+    <div id="tprev"></div></div>
   <div class="card" id="resCard" style="display:none"><h2>ফলাফল</h2><div class="results" id="res"></div></div>
   <div class="card" id="detCard" style="display:none"><h2 id="dt"></h2><p id="ds" class="muted"></p>
     <div id="eps" class="links"></div><h3>লিংক</h3><div class="links" id="links"></div><video id="v" controls playsinline></video></div>
@@ -1068,12 +1178,76 @@ function playerPage() {
     if(!j.streams.length){$("links").textContent=(j.note||"কোনো লিংক পাওয়া যায়নি।");return}
     $("links").innerHTML=j.streams.map((s,i)=>'<button class="mini" data-i="'+i+'"><span class="src '+s.source+'">'+s.source+'</span>'+esc(s.quality)+' · '+s.format+(s.audio?' · '+esc(s.audio):'')+'</button>').join("");
     [...$("links").querySelectorAll("button")].forEach(b=>b.onclick=()=>{$("links").querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");play(j.streams[b.dataset.i].play,j.streams[b.dataset.i].format)})}catch(e){$("links").textContent=e.message}}
+  function turl(){const t=$("tt").value,id=($("ti").value||"").replace(/\\D/g,"");if(!id)return "";return location.origin+"/embed/"+(t==="tv"?"tv/"+id+"/"+($("ts").value||1)+"/"+($("te").value||1):"movie/"+id)+"?key="+encodeURIComponent($("k").value.trim()||"cdk_your_key")}
+  function tm(){document.querySelectorAll(".tvx").forEach(e=>e.style.display=$("tt").value==="tv"?"":"none");const u=turl();$("tcode").textContent=u?'<iframe src="'+u+'" width="100%" height="100%" frameborder="0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>':"TMDB ID দিন…"}
+  function tplay(){const u=turl();if(!u){$("tcode").textContent="আগে TMDB ID দিন";return}try{localStorage.setItem("cdapi_key",$("k").value.trim())}catch(e){}$("tprev").innerHTML='<iframe src="'+esc(u)+'" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0;border-radius:18px;margin-top:14px;background:#000"></iframe>'}
+  tm();$("k").addEventListener("input",tm);
   let hls=null;function play(u,f){const v=$("v");if(hls){hls.destroy();hls=null}
     const old=document.getElementById("emb");if(old)old.remove();
     if(f==="EMBED"){v.pause();v.style.display="none";const fr=document.createElement("iframe");fr.id="emb";fr.src=u;fr.allowFullscreen=true;fr.setAttribute("allow","autoplay; fullscreen; encrypted-media; picture-in-picture");fr.style.cssText="width:100%;aspect-ratio:16/9;border:0;border-radius:18px;margin-top:12px;background:#000";v.after(fr);return}
     v.style.display="";
     if(f==="HLS"&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(u);hls.attachMedia(v)}else v.src=u;v.play().catch(()=>{})}
   </script>`, "/player");
+}
+
+/** /embed/movie/:tmdb and /embed/tv/:tmdb/:season/:episode — a full-size player meant for an <iframe>. */
+function embedPage(type, id, se, ep) {
+  const cfg = JSON.stringify({ type, id, se, ep });
+  return `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Cinedor Player</title><link rel="icon" href="/logo.jpg">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;color:#f3f6ff;font:14px/1.5 Inter,system-ui,-apple-system,"Hind Siliguri","Noto Sans Bengali",Roboto,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;background:#000}video,iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+#cover{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(500px 300px at 30% 20%,rgba(34,211,238,.25),transparent 70%),radial-gradient(500px 300px at 75% 80%,rgba(139,92,246,.3),transparent 70%),#04050c;background-size:cover;background-position:center;z-index:3}
+#cover .box{text-align:center;padding:22px 26px;border-radius:24px;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 20px 60px rgba(0,0,0,.5);max-width:86%}
+#cover img{width:54px;height:54px;border-radius:15px;box-shadow:0 0 30px rgba(139,92,246,.6)}#cover b{display:block;font-size:17px;margin:10px 0 2px}#msg{color:#b9c1d9;font-size:13px}
+.spin{width:26px;height:26px;margin:12px auto 0;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#22d3ee;animation:r .8s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+#bar{position:absolute;left:10px;right:10px;top:10px;z-index:5;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 8px;border-radius:18px;background:linear-gradient(160deg,rgba(20,22,40,.55),rgba(10,12,24,.35));border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:opacity .3s;opacity:0;pointer-events:none}
+body.ui #bar{opacity:1;pointer-events:auto}#bar .t{font-weight:800;margin:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+#bar button,#bar select{font:inherit;font-size:12px;font-weight:700;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 11px;cursor:pointer}
+#bar button.on{background:linear-gradient(120deg,#22d3ee,#8b5cf6 60%,#e879f9);border-color:transparent}#bar select option{color:#000}.sp{flex:1}
+</style></head><body class="ui"><div id="stage"><video id="v" controls playsinline></video>
+<div id="cover"><div class="box"><img src="/logo.jpg" alt=""><b id="ct">Cinedor</b><div id="msg">ভিডিও খোঁজা হচ্ছে…</div><div class="spin" id="spin"></div></div></div>
+<div id="bar"><span class="t" id="bt">Cinedor</span><span id="srv"></span><select id="ql" aria-label="Quality"></select><span class="sp"></span><span id="epn"></span></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script>
+const C=${cfg},$=(i)=>document.getElementById(i),qs=new URLSearchParams(location.search);
+let key=qs.get("key")||"",dev="";try{key=key||localStorage.getItem("cdapi_key")||"";dev=localStorage.getItem("cdapi_dev")||"";if(!dev){dev="emb-"+Math.random().toString(36).slice(2,12);localStorage.setItem("cdapi_dev",dev)}}catch(e){dev="emb-"+Math.random().toString(36).slice(2,12)}
+const say=(t,stop)=>{$("msg").textContent=t;if(stop)$("spin").style.display="none"};
+const rank=(s)=>(s.format==="EMBED"?0:1000)+(parseInt(s.quality)||500)+(s.format==="HLS"?5:0);
+let hls=null,streams=[],groups={},cur="";
+function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function play(s){const v=$("v");if(hls){hls.destroy();hls=null}const old=$("emb");if(old)old.remove();$("cover").style.display="none";
+  if(s.format==="EMBED"){v.pause();v.removeAttribute("src");v.style.display="none";const f=document.createElement("iframe");f.id="emb";f.src=s.play;f.allowFullscreen=true;f.setAttribute("allow","autoplay; fullscreen; encrypted-media; picture-in-picture");v.after(f);return}
+  v.style.display="";const t=v.currentTime||0;
+  if(s.format==="HLS"&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(s.play);hls.attachMedia(v);hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)next()})}else{v.src=s.play}
+  if(t)v.currentTime=t;v.play().catch(()=>{});v.onerror=()=>next()}
+function next(){const list=groups[cur]||[];const i=list.indexOf(cur_s);const n=list[i+1]||Object.values(groups).flat().find(x=>x!==cur_s&&!x.tried);if(n){n.tried=true;pick(n)}else{$("cover").style.display="";say("এই ভিডিও এখন চলছে না। একটু পরে আবার চেষ্টা করুন।",true)}}
+let cur_s=null;
+function pick(s){cur_s=s;s.tried=true;cur=s.source;[...$("srv").children].forEach(b=>b.classList.toggle("on",b.dataset.s===cur));
+  const list=groups[cur];$("ql").innerHTML=list.map((x,i)=>'<option value="'+i+'"'+(x===s?" selected":"")+'>'+esc(x.format==="EMBED"?"Player":x.quality)+(x.audio?" · "+esc(x.audio):"")+'</option>').join("");play(s)}
+$("ql").onchange=()=>pick(groups[cur][$("ql").value]);
+let hide;const poke=()=>{document.body.classList.add("ui");clearTimeout(hide);hide=setTimeout(()=>document.body.classList.remove("ui"),3500)};
+["mousemove","touchstart","keydown"].forEach(e=>addEventListener(e,poke,{passive:true}));
+function go(se,ep){location.href="/embed/tv/"+C.id+"/"+se+"/"+ep+location.search}
+(async()=>{
+  if(!key){say("এই প্লেয়ারে API key লাগবে (?key=cdk_…)।",true);return}
+  try{
+    const r=await fetch("/v1/tmdb?id="+C.id+"&type="+C.type+(C.type==="tv"?"&season="+C.se+"&episode="+C.ep:""),{headers:{"X-API-Key":key,"X-Device-Id":dev}});
+    const j=await r.json();if(!j.ok)throw new Error(j.error?j.error.message:"Error");
+    const name=j.tmdb.title+(C.type==="tv"?" · S"+C.se+" E"+C.ep:"");$("ct").textContent=name;$("bt").textContent=name;document.title=name+" · Cinedor";
+    if(j.tmdb.poster)$("cover").style.backgroundImage="linear-gradient(rgba(4,5,12,.6),rgba(4,5,12,.85)),url("+j.tmdb.poster+")";
+    if(C.type==="tv")$("epn").innerHTML=(C.ep>1?'<button onclick="go('+C.se+','+(C.ep-1)+')">◀ আগের</button> ':'')+'<button onclick="go('+C.se+','+(C.ep+1)+')">পরের ▶</button>';
+    streams=(j.streams||[]).sort((a,b)=>rank(b)-rank(a));
+    if(!streams.length){say(j.match?"এই পর্বের ভিডিও এখনো আসেনি।":"এই টাইটেল এখনো Cinedor-এ নেই।",true);return}
+    groups={};streams.forEach(s=>(groups[s.source]=groups[s.source]||[]).push(s));
+    const order=Object.keys(groups).sort((a,b)=>rank(groups[b][0])-rank(groups[a][0]));
+    $("srv").innerHTML=order.map((k,i)=>'<button data-s="'+k+'">Server '+(i+1)+'</button>').join(" ");
+    [...$("srv").children].forEach(b=>b.onclick=()=>pick(groups[b.dataset.s][0]));
+    pick(groups[order[0]][0]);poke();
+    if(C.type==="tv")$("v").onended=()=>go(C.se,C.ep+1);
+  }catch(e){say(e.message,true)}
+})();
+</script></body></html>`;
 }
 
 // ------------------------------------------------------------------ entry
@@ -1096,6 +1270,8 @@ export default {
       }
       if (url.pathname === "/panel" || url.pathname.startsWith("/panel/")) return await panel(request, env, url);
       if (url.pathname === "/player") return html(playerPage());
+      const em = url.pathname.match(/^\/embed\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?\/?$/);
+      if (em) return html(embedPage(em[1], em[2], Number(em[3] || 1), Number(em[4] || 1)), 200, { "Content-Security-Policy": "frame-ancestors *" });
       if (url.pathname === "/" || url.pathname === "/docs") return html(docsPage(url.origin));
       return err(404, "NOT_FOUND", "Not found.");
     } catch (e) {

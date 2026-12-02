@@ -26,6 +26,7 @@
 5. (ইচ্ছামতো) **Variables**:
    - `SERVER2_URL` = আপনার Server 2 worker লিংক (না দিলে আগেরটা ব্যবহার হবে)।
    - `TV_PLAYLISTS` = Live TV-এর `.m3u` লিংক, কমা দিয়ে আলাদা (না দিলে অ্যাপের চ্যানেল লিস্ট)।
+   - `TMDB_KEY` = (ইচ্ছামতো) themoviedb.org-এর ফ্রি API key। দিলে TMDB ID থেকে নাম, পোস্টার আর গল্প আরো নিখুঁত আসে। না দিলে Wikidata থেকে নাম নেওয়া হয়।
    - `MOVIENEST_URL` = MovieNestBD-এর ঠিকানা, কমা দিয়ে আলাদা (না দিলে .best, .com, .cv, .click, .xyz নিজে থেকে চেষ্টা করে)।
 6. **নিজে থেকে সার্ভার চেক (ভালো হয়):** Worker → **Settings** → **Triggers** → **Cron Triggers** → **Add** → **Every 5 minutes** → Save। এতে প্রতি ৫ মিনিটে Server 1, Server 2, Live TV আর ডাটাবেস চেক হয়। কোনোটায় সমস্যা হলে ওয়েবসাইট আর স্ট্যাটাস পাতায় সাথে সাথে দেখায়। এটা না করলেও কেউ ওয়েবসাইট খুললে চেক হয়।
 7. ব্যস। `https://cinedor-api.<আপনার-নাম>.workers.dev/` খুলুন।
