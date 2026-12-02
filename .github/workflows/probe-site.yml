@@ -6,6 +6,10 @@ on:
         description: "Site address"
         required: true
         default: "https://movienestbd.best"
+      urls:
+        description: "Extra addresses to save (space separated)"
+        required: false
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -14,6 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Save pages and scripts
+        env:
+          EXTRA_URLS: ${{ inputs.urls }}
         run: bash tools/probe-site.sh "${{ inputs.site }}"
       # Results go to a separate "probe" branch (main is not touched).
       - name: Save results to the probe branch
