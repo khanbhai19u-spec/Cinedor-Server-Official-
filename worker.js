@@ -29,6 +29,9 @@ const DEFAULT_TV = [
   "https://raw.githubusercontent.com/contactbanglascreen-bit/Baizid-/ccr-67168fba-v2xwn5/core/src/main/assets/tv_more.m3u",
 ];
 
+/** Cinedor logo (256×256 JPEG), served at /logo.jpg and as the favicon. */
+const LOGO_B64 = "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";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -171,13 +174,13 @@ async function mb(path, { query = {}, method = "GET", body = null, referer = MB_
       const r = await fetch(u.toString(), { method, headers, body: body ? JSON.stringify(body) : undefined });
       grabToken(r);
       const t = await r.text();
-      if (!r.ok) { if (/invalid token/i.test(t)) mbToken = ""; last = new Error("MovieBox " + r.status); continue; }
+      if (!r.ok) { if (/invalid token/i.test(t)) mbToken = ""; last = new Error("Server 1 answered " + r.status); continue; }
       const j = JSON.parse(t);
       if (j.code === 0 || j.data) { mbHost = (mbHost + i) % MB_HOSTS.length; return j.data || {}; }
-      last = new Error("MovieBox unexpected answer");
+      last = new Error("Server 1 gave an unexpected answer");
     } catch (e) { last = e; }
   }
-  throw last || new Error("MovieBox not reachable");
+  throw last || new Error("Server 1 not reachable");
 }
 function mbItem(s) {
   if (!s || !s.subjectId) return null;
@@ -242,7 +245,7 @@ const S1 = {
 function s2base(env) { return (env.SERVER2_URL || DEFAULT_SERVER2).split(",")[0].trim().replace(/\/$/, ""); }
 async function s2(env, path) {
   const r = await fetch(s2base(env) + path, { headers: { "User-Agent": "Cinedor-API" } });
-  if (!r.ok) throw new Error("Server 2 " + r.status);
+  if (!r.ok) throw new Error("Server 2 answered " + r.status);
   return r.json();
 }
 function s2item(o) {
@@ -308,15 +311,15 @@ async function nest(env, path) {
     const host = hosts[(nestHost + i) % hosts.length];
     try {
       const r = await fetch(host + path, { headers: { "User-Agent": UA, Referer: host + "/" } });
-      if (r.status === 429) { last = new Error("MovieNestBD busy (429)"); continue; }
-      if (!r.ok) { last = new Error("MovieNestBD " + r.status); if (r.status === 404) break; continue; }
+      if (r.status === 429) { last = new Error("Server 3 busy, try again shortly"); continue; }
+      if (!r.ok) { last = new Error("Server 3 answered " + r.status); if (r.status === 404) break; continue; }
       const html = await r.text();
       nestHost = (nestHost + i) % hosts.length;
       await cache.put(key, new Response(html, { headers: { "Cache-Control": "max-age=600", "x-host": host } }));
       return { html, host };
     } catch (e) { last = e; }
   }
-  throw last || new Error("MovieNestBD not reachable");
+  throw last || new Error("Server 3 not reachable");
 }
 const unesc = (v) => String(v || "").replace(/\\\//g, "/").replace(/&amp;/g, "&").replace(/&#43;/g, "+").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
 function nestCards(html) {
@@ -388,7 +391,7 @@ const S3 = {
     return {
       streams: [{
         source: "s3", quality: "Auto", format: "EMBED", audio, size: null, url: embed, headers: {},
-        note: "The site's own player page: open it in a WebView / iframe.",
+        note: "Player page: open it in a WebView / iframe.",
       }],
       captions: [],
     };
@@ -495,9 +498,9 @@ async function proxy(request, url, key) {
 // ------------------------------------------------------------------ server status
 
 const PARTS = {
-  s1: "Server 1 (MovieBox)",
-  s2: "Server 2 (MovieLinkBD)",
-  s3: "Server 3 (MovieNestBD)",
+  s1: "Cinedor Server 1",
+  s2: "Cinedor Server 2",
+  s3: "Cinedor Server 3",
   tv: "Live TV list",
   db: "Keys database",
 };
@@ -781,7 +784,11 @@ h1{font-size:30px;margin:0;letter-spacing:-.5px}h2{font-size:20px;margin:0 0 12p
 p{margin:8px 0}
 .nav{position:sticky;top:0;z-index:50;margin:0 -16px 10px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;background:rgba(0,0,0,.55);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:9px;font-weight:900;letter-spacing:.3px;text-decoration:none;white-space:nowrap;font-size:15px;flex-shrink:0}
-.logo{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#ff4560,#9e0b28);display:grid;place-items:center;font-weight:900;box-shadow:0 6px 20px rgba(255,45,79,.35)}
+.logo{width:34px;height:34px;border-radius:11px;object-fit:cover;background:#000;border:1px solid var(--line2);box-shadow:0 6px 22px rgba(255,45,79,.35)}
+.herologo{width:110px;height:110px;border-radius:30px;object-fit:cover;border:1px solid var(--line2);box-shadow:0 0 0 8px rgba(255,255,255,.02),0 30px 80px rgba(255,45,79,.35);margin-bottom:6px}
+.trust{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px}.trust div{padding:14px;border-radius:18px;background:rgba(255,255,255,.035);border:1px solid var(--line)}.trust b{display:block;font-size:22px;letter-spacing:-.4px}.trust span{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:700}
+@media(max-width:700px){.trust{grid-template-columns:repeat(2,1fr)}}
+.sectionlabel{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#ffb3c0;font-weight:800;margin-bottom:6px}
 .navlinks{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.navlinks::-webkit-scrollbar{display:none}.navlinks a{font-size:12.5px;font-weight:700;text-decoration:none;padding:7px 11px;border-radius:999px;color:#d7d7de;border:1px solid transparent;white-space:nowrap}.navlinks a:hover{border-color:var(--line2);background:rgba(255,255,255,.06)}
 @media(max-width:700px){.navlinks .hide-sm{display:none}}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0;flex-wrap:wrap}
@@ -843,14 +850,14 @@ document.addEventListener("click",function(e){var t=e.target.closest(".tab");if(
 
 function nav(active) {
   const l = (href, label, cls = "") => `<a href="${href}" class="${cls}" ${active === href ? 'style="background:#fff;color:#000"' : ""}>${label}</a>`;
-  return `<div class="nav"><a class="brand" href="/"><span class="logo">C</span>Cinedor API</a>
+  return `<div class="nav"><a class="brand" href="/"><img class="logo" src="/logo.jpg" alt="Cinedor"><span>Cinedor <span class="dim" style="font-weight:700">API</span></span></a>
   <div class="navlinks">${l("/#start", "শুরু করুন", "hide-sm")}${l("/#endpoints", "API", "hide-sm")}${l("/player", "Test player")}${l("/status", "Status")}${l("/panel", "Panel")}</div></div>`;
 }
 
 function page(title, body, active = "") {
-  return `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Cinedor API</title>
+  return `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><title>${esc(title)} · Cinedor API</title><link rel="icon" href="/logo.jpg"><meta property="og:image" content="/logo.jpg"><meta name="description" content="Cinedor API — movies, series, live TV and streams from one key.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
-<style>${CSS}</style></head><body><main>${nav(active)}${body}<footer>Cinedor API ${VERSION} · Made for Cinedor</footer></main>${COPY_JS}</body></html>`;
+<style>${CSS}</style></head><body><main>${nav(active)}${body}<footer><img src="/logo.jpg" alt="" style="width:22px;height:22px;border-radius:7px;vertical-align:middle;margin-right:8px">Cinedor API ${VERSION} · © ${new Date().getFullYear()} Cinedor</footer></main>${COPY_JS}</body></html>`;
 }
 
 function codebox(code) {
@@ -891,7 +898,7 @@ val s = call("/v1/streams?source=\${first.getString("source")}&id=\${Uri.encode(
 val link = s.getJSONArray("streams").getJSONObject(0)
 if (link.getString("format") == "EMBED") {
     webView.settings.javaScriptEnabled = true
-    webView.loadUrl(link.getString("play"))          // the site's own player
+    webView.loadUrl(link.getString("play"))          // Server 3 player page
 } else {
     player.setMediaItem(MediaItem.fromUri(link.getString("play")))   // HLS or MP4
     player.prepare(); player.play()
@@ -907,7 +914,7 @@ const { results } = await call("/v1/search?q=dark");
 const r = results[0];
 const { streams } = await call(\`/v1/streams?source=\${r.source}&id=\${encodeURIComponent(r.id)}&path=\${encodeURIComponent(r.path||"")}&title=\${encodeURIComponent(r.title)}&season=1&episode=1\`);
 const s = streams[0];
-if (s.format === "EMBED") {                 // MovieNestBD: show its player
+if (s.format === "EMBED") {                 // Server 3: show its player
   v.outerHTML = \`<iframe src="\${s.play}" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0"></iframe>\`;
 } else if (s.format === "HLS" && Hls.isSupported()) {
   const h = new Hls(); h.loadSource(s.play); h.attachMedia(v);
@@ -929,11 +936,13 @@ for link in s["streams"]:
 
   const body = `
   <section class="hero">
+    <img class="herologo" src="/logo.jpg" alt="Cinedor"><br>
     <span class="eyebrow">● Cinedor API ${VERSION}</span>
-    <h1><span>এক Key-তে তিনটা সার্ভারের সব মুভি।</span></h1>
-    <p class="lead">MovieBox, MovieLinkBD আর MovieNestBD — খোঁজা, তথ্য, সিজন-পর্ব, সব quality আর ভাষা, চালানোর লিংক আর Live TV, সব একটা API থেকে। নিজের অ্যাপ, ওয়েবসাইট বা TV-তে সহজে ব্যবহার করুন।</p>
+    <h1><span>এক Key-তে Cinedor-এর সব মুভি।</span></h1>
+    <p class="lead">Cinedor-এর তিনটা সার্ভার থেকে খোঁজা, তথ্য, সিজন-পর্ব, সব quality আর ভাষা, চালানোর লিংক আর Live TV — সব একটা API থেকে। নিজের অ্যাপ, ওয়েবসাইট বা TV-তে মিনিটেই যোগ করুন।</p>
     <div class="cta"><a class="primary" href="#start">শুরু করুন</a><a class="ghost" href="/player">▶ টেস্ট প্লেয়ার</a><a class="ghost" href="/status">সার্ভার স্ট্যাটাস</a></div>
     <div class="chips"><span class="chip">3 Servers</span><span class="chip">HLS · MP4 · Embed</span><span class="chip">সব ভাষা ও quality</span><span class="chip">Live TV</span><span class="chip">Subtitles</span><span class="chip">Android · Web · TV</span></div>
+    <div class="trust"><div><b>3</b><span>Servers</span></div><div><b>1080p</b><span>Up to</span></div><div><b>24/7</b><span>Live TV</span></div><div><b>5 min</b><span>Status checks</span></div></div>
     <div class="banner" id="banner"><span><span class="dot"></span>সার্ভার চেক করা হচ্ছে…</span><a class="muted" href="/status">বিস্তারিত →</a></div>
   </section>
 
@@ -971,7 +980,7 @@ for link in s["streams"]:
       <tr><th>format</th><th>কোথা থেকে</th><th>কীভাবে চালাবেন</th></tr>
       <tr><td><code>HLS</code></td><td><span class="src s1">s1</span><span class="src s2">s2</span> Live TV</td><td><code>play</code> লিংক ExoPlayer / VLC / hls.js-এ দিন।</td></tr>
       <tr><td><code>MP4</code></td><td><span class="src s1">s1</span><span class="src s2">s2</span></td><td><code>play</code> লিংক যেকোনো প্লেয়ারে বা <code>&lt;video&gt;</code>-এ দিন।</td></tr>
-      <tr><td><code>EMBED</code></td><td><span class="src s3">s3</span> MovieNestBD</td><td>এটা সাইটের নিজের প্লেয়ারের পাতা। অ্যাপে <b>WebView</b>-এ, ওয়েবসাইটে <b>iframe</b>-এ খুলুন। প্লেয়ারের ভেতরে সাইটের নিজের নিয়ম আর বিজ্ঞাপন থাকতে পারে।</td></tr>
+      <tr><td><code>EMBED</code></td><td><span class="src s3">s3</span> Server 3</td><td>এটা প্লেয়ারের পাতা, ভিডিও ফাইল না। অ্যাপে <b>WebView</b>-এ, ওয়েবসাইটে <b>iframe</b>-এ খুলুন। প্লেয়ারের ভেতরে বিজ্ঞাপন থাকতে পারে।</td></tr>
     </table>
     <p class="muted">💡 HLS/MP4-এর <code>play</code> লিংক আমাদের সার্ভার দিয়ে যায়, তাই কোনো আলাদা header লাগে না। নিজের অ্যাপে সরাসরি চালাতে চাইলে <code>url</code> + <code>headers</code> ব্যবহার করুন — এতে আরো দ্রুত চলে।</p>
     <p class="muted">💡 সিরিজে <code>season</code> আর <code>episode</code> দিন। <code>title</code> দিলে অন্য সার্ভারের একই মুভির লিংকও যোগ হয় — বেশি quality আর ভাষা পাবেন।</p>
@@ -983,7 +992,7 @@ for link in s["streams"]:
     <div class="form" style="grid-template-columns:2fr 1fr"><label>আপনার key<input id="tk" placeholder="cdk_..."></label><label>Device id<input id="td" placeholder="auto"></label></div>
     ${ep({ id: "e-status", path: "/v1/status", free: true, example: "/v1/status", bn: "প্রতিটা সার্ভার (Server 1, 2, 3, Live TV, ডাটাবেস) এখন চলছে কিনা আর সাম্প্রতিক সমস্যা। অ্যাপে \"সার্ভারে সমস্যা\" দেখাতে এটা ব্যবহার করুন।", en: "Live health of every part and recent problems." })}
     ${ep({ id: "e-me", path: "/v1/me", example: "/v1/me", bn: "আপনার key-এর নাম, মেয়াদ, দৈনিক সীমা আর আজ কতবার ব্যবহার হলো।", en: "Your key: name, end date, daily limit and use." })}
-    ${ep({ id: "e-home", path: "/v1/home", example: "/v1/home", bn: "ট্রেন্ডিং (s1), নতুন আপলোড (s2), MovieNestBD-এর নতুন (s3), আর তিনটা মিলিয়ে একটা তালিকা।", en: "Trending, latest and MovieNestBD home, plus all merged." })}
+    ${ep({ id: "e-home", path: "/v1/home", example: "/v1/home", bn: "ট্রেন্ডিং (s1), নতুন আপলোড (s2), Server 3-এর নতুন (s3), আর তিনটা মিলিয়ে একটা তালিকা।", en: "Trending, latest uploads and Server 3 picks, plus all merged." })}
     ${ep({ id: "e-search", path: "/v1/search", example: "/v1/search?q=dark", params: [["q", "যা খুঁজবেন (কমপক্ষে ২ অক্ষর)"]], bn: "তিন সার্ভারে একসাথে খোঁজা। প্রতিটা ফলাফলে <code>source</code> (s1/s2/s3), <code>id</code>, <code>path</code>, পোস্টার, সাল আর ধরন থাকে।", en: "Search all three sources at once." })}
     ${ep({ id: "e-detail", path: "/v1/detail", example: "/v1/detail?source=s3&id=dark-s1", params: [["source", "s1, s2 বা s3"], ["id", "খোঁজার ফলাফলের id"], ["path", "s1-এর জন্য (খোঁজার ফলাফলে থাকে)"]], bn: "গল্প, সিজন আর পর্ব, অভিনেতা। s3-তে আরো থাকে অন্য সিজনের তালিকা আর কোন quality/ভাষা/সাইজ আছে।", en: "Story, seasons, episodes, cast." })}
     ${ep({ id: "e-streams", path: "/v1/streams", example: "/v1/streams?source=s3&id=dark-s1&title=Dark%20S1&season=1&episode=1", params: [["source, id, path", "খোঁজার ফলাফল থেকে"], ["title", "দিলে অন্য সার্ভারের একই মুভির লিংকও আসে"], ["season, episode", "সিরিজের জন্য"]], bn: "চালানোর সব লিংক: quality, format (HLS/MP4/EMBED), ভাষা, আর প্লেয়ারে দেওয়ার মতো <code>play</code> লিংক। সাবটাইটেল থাকে <code>captions</code>-এ।", en: "Every playable link with a ready play link; subtitles in captions." })}
@@ -1031,7 +1040,7 @@ for link in s["streams"]:
 
   <section id="faq" class="card">
     <h2>৭. প্রশ্ন-উত্তর</h2>
-    <details><summary>EMBED লিংক আমার প্লেয়ারে চলে না কেন?</summary><p class="muted">EMBED মানে ভিডিও ফাইল না, সাইটের নিজের প্লেয়ারের পাতা। এটা WebView (অ্যাপ) বা iframe (ওয়েবসাইট)-এ খুলতে হয়।</p></details>
+    <details><summary>EMBED লিংক আমার প্লেয়ারে চলে না কেন?</summary><p class="muted">EMBED মানে ভিডিও ফাইল না, একটা প্লেয়ারের পাতা। এটা WebView (অ্যাপ) বা iframe (ওয়েবসাইট)-এ খুলতে হয়।</p></details>
     <details><summary>একটা মুভিতে একাধিক লিংক কেন?</summary><p class="muted">তিন সার্ভারের সব quality আর ভাষা একসাথে আসে। প্রথমটা না চললে পরেরটা চালান — অ্যাপে নিজে থেকে পরেরটায় যাওয়ার ব্যবস্থা রাখা ভালো।</p></details>
     <details><summary>কোনো সার্ভার কাজ না করলে কীভাবে জানবো?</summary><p class="muted"><a href="/status">Status</a> পাতা বা <code>/v1/status</code> দেখুন। প্রতি কয়েক মিনিটে নিজে থেকে চেক হয়, সমস্যা থাকলে কোন সার্ভার আর কখন থেকে তা দেখায়।</p></details>
     <details><summary>ফোন বদলালে key কী হবে?</summary><p class="muted">নতুন ফোনে <code>KEY_IN_USE</code> আসবে। মালিককে বলুন, তিনি প্যানেল থেকে "Free device" করলে নতুন ফোনে আবার চলবে।</p></details>
@@ -1062,7 +1071,7 @@ function playerPage() {
     <p id="msg" class="muted"></p></div>
   <div class="card" id="resCard" style="display:none"><h2>ফলাফল</h2><div class="results" id="res"></div></div>
   <div class="card" id="detCard" style="display:none"><h2 id="dt"></h2><p id="ds" class="muted"></p>
-    <div id="eps" class="links"></div><h3>লিংক</h3><p class="muted">যেকোনো লিংকে চাপুন। <span class="src s3">EMBED</span> লিংক সাইটের নিজের প্লেয়ারে খোলে।</p><div class="links" id="links"></div><video id="v" controls playsinline></video></div>
+    <div id="eps" class="links"></div><h3>লিংক</h3><p class="muted">যেকোনো লিংকে চাপুন। <span class="src s3">EMBED</span> লিংক নিজের প্লেয়ারে খোলে।</p><div class="links" id="links"></div><video id="v" controls playsinline></video></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
   <script>
   const $=(i)=>document.getElementById(i);
@@ -1102,6 +1111,10 @@ export default {
     try {
       if (url.pathname.startsWith("/v1/")) return await api(request, env, url, ctx);
       if (url.pathname === "/status") return html(statusPage());
+      if (url.pathname === "/logo.jpg" || url.pathname === "/favicon.ico") {
+        const bin = Uint8Array.from(atob(LOGO_B64), (c) => c.charCodeAt(0));
+        return new Response(bin, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=604800" } });
+      }
       if (url.pathname === "/panel" || url.pathname.startsWith("/panel/")) return await panel(request, env, url);
       if (url.pathname === "/player") return html(playerPage());
       if (url.pathname === "/" || url.pathname === "/docs") return html(docsPage(url.origin));
