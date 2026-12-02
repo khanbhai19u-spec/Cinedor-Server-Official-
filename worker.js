@@ -126,6 +126,14 @@ async function db(env) {
 /** "a.com, b.net" → ["a.com","b.net"]. A key with domains works only on those websites (and on our own pages). */
 function domainList(v) { return String(v || "").toLowerCase().split(/[\s,]+/).map((d) => d.replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "")).filter(Boolean); }
 function hostOk(host, list) { host = String(host || "").toLowerCase().replace(/^www\./, ""); return !!host && list.some((d) => host === d || host.endsWith("." + d)); }
+/** Is this one of our own addresses? (worker, PUBLIC_URL, the Vercel address the request came through, or *.vercel.app) */
+function ownHost(env, request, url, host) {
+  host = String(host || "").toLowerCase();
+  if (!host) return false;
+  const pub = (() => { try { return env.PUBLIC_URL ? new URL(env.PUBLIC_URL).host.toLowerCase() : ""; } catch (_) { return ""; } })();
+  const fwd = (request.headers.get("X-Forwarded-Host") || "").toLowerCase().split(",")[0].trim();
+  return host === url.host.toLowerCase() || host === new URL(request.url).host.toLowerCase() || (pub && host === pub) || (fwd && host === fwd) || /^[a-z0-9-]+\.vercel\.app$/.test(host);
+}
 function siteOf(request) {
   const o = request.headers.get("Origin") || request.headers.get("Referer") || "";
   try { return o ? new URL(o).hostname : ""; } catch (_) { return ""; }
@@ -913,9 +921,10 @@ async function sessionOk(request, env) {
 }
 async function panel(request, env, url) {
   // Forms may only be sent from our own pages.
+  // (Our own addresses: the worker, your Vercel site and PUBLIC_URL. The panel cookie is never sent from other sites anyway.)
   if (request.method === "POST") {
     const o = request.headers.get("Origin");
-    if (o && o !== url.origin) return err(403, "BAD_ORIGIN", "Not allowed.");
+    if (o && !ownHost(env, request, url, (() => { try { return new URL(o).host; } catch (_) { return ""; } })())) return err(403, "BAD_ORIGIN", "Not allowed.");
   }
   if (url.pathname === "/panel/login" && request.method === "POST") {
     const f = await request.formData();
@@ -1758,6 +1767,7 @@ export default {
     const fwd = (request.headers.get("X-Forwarded-Host") || "").toLowerCase().split(",")[0].trim();
     const pubHost = (() => { try { return env.PUBLIC_URL ? new URL(env.PUBLIC_URL).host.toLowerCase() : ""; } catch (_) { return ""; } })();
     if (fwd && fwd !== url.host && (fwd === pubHost || /^[a-z0-9-]+\.vercel\.app$/.test(fwd))) { url = new URL(request.url); url.protocol = "https:"; url.host = fwd; }
+    else if (pubHost && pubHost !== url.host && (request.headers.get("X-Vercel-Id") || request.headers.get("X-Vercel-Deployment-Url"))) { url = new URL(request.url); url.protocol = "https:"; url.host = pubHost; }
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     try {
       if (url.pathname.startsWith("/v1/")) return await api(request, env, url, ctx);
@@ -1784,7 +1794,8 @@ export default {
             const doms = domainList(row && row.domains);
             if (doms.length) {
               const ref = (() => { try { return new URL(request.headers.get("Referer") || "").hostname; } catch (_) { return ""; } })();
-              if (ref !== url.hostname && !hostOk(ref, doms)) return html(blockedPage(), 403, secHeaders("'none'"));
+              const pubH = (() => { try { return env.PUBLIC_URL ? new URL(env.PUBLIC_URL).hostname : ""; } catch (_) { return ""; } })();
+              if (ref !== url.hostname && ref !== pubH && !hostOk(ref, doms)) return html(blockedPage(), 403, secHeaders("'none'"));
               ancestors = ["'self'", ...doms.flatMap((d) => ["https://" + d, "https://*." + d])].join(" ");
             }
           }
