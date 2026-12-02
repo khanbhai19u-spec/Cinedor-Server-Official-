@@ -573,11 +573,11 @@ async function currentStatus(env, ctx) {
 
 function statusPage() {
   return page("Status", `
-  <div class="top"><h1>Server status</h1><a class="ghost" href="/">Docs</a></div>
+  <div class="top"><div><h1>সার্ভার স্ট্যাটাস</h1><p class="muted">প্রতিটা সার্ভার এখন চলছে কিনা, কত দ্রুত, আর আগের সমস্যাগুলো।</p></div></div>
   <div class="card" id="sum"><h2>Checking…</h2></div>
   <div class="card"><h2>Parts</h2><div id="parts" class="muted">Loading…</div></div>
   <div class="card"><h2>Recent problems</h2><div id="inc" class="muted">Loading…</div></div>
-  <p class="muted">Checked automatically every few minutes. This page refreshes itself.</p>
+  <p class="muted">কয়েক মিনিট পর পর নিজে থেকে চেক হয়। এই পাতা প্রতি মিনিটে নিজে আপডেট হয়।</p>
   <script>
   function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
   function ago(t){if(!t)return"—";const m=Math.round((Date.now()-new Date(t))/60000);return m<1?"just now":m<60?m+" min ago":Math.round(m/60)+" h ago"}
@@ -587,7 +587,7 @@ function statusPage() {
     document.getElementById("inc").innerHTML=j.incidents.length?'<table>'+j.incidents.map(i=>'<tr><td><b>'+esc(i.name)+'</b><div class="muted">'+esc(i.message)+'</div></td><td class="muted">'+new Date(i.started_at).toLocaleString()+'<br>'+(i.ended_at?"fixed "+new Date(i.ended_at).toLocaleString():'<span class="bad">still happening</span>')+'</td></tr>').join("")+'</table>':"No problems recorded.";
   }catch(e){document.getElementById("sum").innerHTML="<h2>Status not available</h2>"}}
   load();setInterval(load,60000);
-  </script>`);
+  </script>`, "/status");
 }
 
 // ------------------------------------------------------------------ API routes
@@ -762,7 +762,7 @@ async function panel(request, env, url) {
   </div>
   <div class="card"><h2>Keys</h2><div class="scroll"><table><tr><th>Key</th><th>State</th><th>Today</th><th>Device · last use</th><th>Expires</th><th></th></tr>${rows || `<tr><td colspan="6" class="muted">No keys yet.</td></tr>`}</table></div></div>
   <div class="card"><h2>Test a video</h2><p class="muted">Open the test player with any key: search a title, see every link and play it.</p><a class="primary" href="/player">Open test player</a></div>`;
-  return html(page("Panel", body));
+  return html(page("Panel", body, "/panel"));
 }
 function loginForm(msg) {
   return `<div class="card narrow"><h2>Owner login</h2>${msg ? `<p class="bad">${esc(msg)}</p>` : ""}
@@ -772,118 +772,320 @@ function loginForm(msg) {
 // ------------------------------------------------------------------ pages
 
 const CSS = `
-:root{--bg:#000;--card:#0f0f11;--line:rgba(255,255,255,.12);--text:#f5f5f7;--muted:#9a9aa4;--red:#ff2d4f;--green:#32d74b}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1a1a1d 0%,#000 55%);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
-a{color:#fff}main{max-width:1060px;margin:0 auto;padding:22px 16px 60px}
-h1{font-size:28px;margin:0}h2{font-size:18px;margin:0 0 12px}h3{margin:22px 0 6px;font-size:16px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
-.card{background:linear-gradient(180deg,#1b1b1f,#0b0b0d);border:1px solid var(--line);border-radius:24px;padding:20px;margin:14px 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+:root{--bg:#000;--card:#0f0f11;--line:rgba(255,255,255,.10);--line2:rgba(255,255,255,.18);--text:#f5f5f7;--muted:#9a9aa4;--dim:#6b6b75;--red:#ff2d4f;--green:#32d74b;--amber:#ffb340;--blue:#5ac8fa;--violet:#a78bfa}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#000;color:var(--text);font:15px/1.6 Inter,system-ui,-apple-system,"Noto Sans Bengali","Hind Siliguri",Segoe UI,Roboto,sans-serif;min-height:100vh;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:-20% -10% auto;height:70vh;background:radial-gradient(ellipse at 20% 0%,rgba(255,45,79,.22),transparent 55%),radial-gradient(ellipse at 85% 10%,rgba(90,200,250,.12),transparent 50%);pointer-events:none;z-index:-1}
+a{color:#fff}main{max-width:1080px;margin:0 auto;padding:0 16px 80px}
+h1{font-size:30px;margin:0;letter-spacing:-.5px}h2{font-size:20px;margin:0 0 12px;letter-spacing:-.2px}h3{margin:20px 0 6px;font-size:16px}
+p{margin:8px 0}
+.nav{position:sticky;top:0;z-index:50;margin:0 -16px 10px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;background:rgba(0,0,0,.55);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:900;letter-spacing:.3px;text-decoration:none;white-space:nowrap;font-size:15px;flex-shrink:0}
+.logo{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#ff4560,#9e0b28);display:grid;place-items:center;font-weight:900;box-shadow:0 6px 20px rgba(255,45,79,.35)}
+.navlinks{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.navlinks::-webkit-scrollbar{display:none}.navlinks a{font-size:12.5px;font-weight:700;text-decoration:none;padding:7px 11px;border-radius:999px;color:#d7d7de;border:1px solid transparent;white-space:nowrap}.navlinks a:hover{border-color:var(--line2);background:rgba(255,255,255,.06)}
+@media(max-width:700px){.navlinks .hide-sm{display:none}}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0;flex-wrap:wrap}
+.card{background:linear-gradient(180deg,#19191d,#0b0b0d);border:1px solid var(--line);border-radius:24px;padding:20px;margin:14px 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 20px 40px rgba(0,0,0,.35)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border:1px solid var(--line2);border-radius:20px;backdrop-filter:blur(14px)}
 .narrow{max-width:420px;margin:60px auto}
-.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media(max-width:760px){.grid4{grid-template-columns:repeat(2,1fr)}}
+.hero{padding:44px 0 16px;text-align:left}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;font-size:12px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:#ffb3c0;background:rgba(255,45,79,.12);border:1px solid rgba(255,45,79,.3);padding:6px 12px;border-radius:999px}
+.hero h1{font-size:44px;line-height:1.08;margin:16px 0 10px;letter-spacing:-1.2px}
+.hero h1 span{background:linear-gradient(90deg,#fff,#ffb3c0 60%,#ff4560);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{color:#c9c9d1;font-size:17px;max-width:680px}
+@media(max-width:600px){.hero h1{font-size:32px}}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.chip{font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:#d7d7de}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:820px){.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.grid4{grid-template-columns:repeat(2,1fr)}}
+.step{padding:18px;border-radius:22px;background:linear-gradient(180deg,#17171b,#0b0b0d);border:1px solid var(--line);position:relative}
+.step .n{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-weight:900;background:linear-gradient(180deg,#fff,#cfcfd6);color:#000;margin-bottom:10px}
+.step b{display:block;font-size:15.5px;margin-bottom:4px}
+.feature{padding:16px;border-radius:20px;background:rgba(255,255,255,.04);border:1px solid var(--line)}.feature .i{font-size:20px;margin-bottom:6px}.feature b{display:block}
 .stat{background:linear-gradient(180deg,#1b1b1f,#0b0b0d);border:1px solid var(--line);border-radius:20px;padding:14px}.stat span{display:block;color:var(--muted);font-size:11px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700}.stat b{font-size:26px}.stat b.small{font-size:13px}
 .form{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end}.form.one{grid-template-columns:1fr}.form .wide{grid-column:span 3}@media(max-width:760px){.form{grid-template-columns:1fr 1fr}.form .wide{grid-column:span 2}}
 label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;font-weight:700}
-input,select{background:rgba(255,255,255,.06);border:1px solid transparent;border-radius:14px;color:var(--text);padding:11px 12px;font-size:15px}input:focus{outline:none;border-color:rgba(255,255,255,.55)}
-button,.primary,.ghost{cursor:pointer;border:0;border-radius:999px;padding:11px 18px;font-weight:800;font-size:14px;text-decoration:none;display:inline-block}
-.primary{background:linear-gradient(180deg,#fff,#cfcfd6);color:#000}.ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid var(--line)}
-.mini{background:rgba(255,255,255,.08);color:#fff;border:1px solid var(--line);padding:6px 11px;font-size:12px;margin:2px}.mini.danger{color:#ff8a9a}
+input,select{background:rgba(255,255,255,.06);border:1px solid transparent;border-radius:14px;color:var(--text);padding:12px 13px;font-size:15px;font-family:inherit;width:100%}input:focus,select:focus{outline:none;border-color:rgba(255,255,255,.55)}
+button,.primary,.ghost{cursor:pointer;border:0;border-radius:999px;padding:12px 20px;font-weight:800;font-size:14px;text-decoration:none;display:inline-block;font-family:inherit}
+.primary{background:linear-gradient(180deg,#fff,#cfcfd6);color:#000;box-shadow:0 8px 24px rgba(255,255,255,.12)}.ghost{background:rgba(255,255,255,.07);color:#fff;border:1px solid var(--line2)}
+.red{background:linear-gradient(180deg,#ff4560,#c3102f);color:#fff}
+.mini{background:rgba(255,255,255,.08);color:#fff;border:1px solid var(--line);padding:7px 12px;font-size:12px;margin:2px;border-radius:999px}.mini.danger{color:#ff8a9a}.mini.on{background:#fff;color:#000}
 table{width:100%;border-collapse:collapse;font-size:13.5px}th{text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1.2px;padding:8px}td{padding:10px 8px;border-top:1px solid var(--line);vertical-align:top}
-.scroll{overflow-x:auto}.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#cfcfd6}.copy{cursor:pointer}.copy.ok::after{content:" ✓ copied";color:var(--green)}
-.muted{color:var(--muted);font-size:12.5px}.bad{color:#ff8a9a}
-.pill{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;letter-spacing:1px}.pill.on{background:rgba(50,215,75,.15);color:var(--green)}.pill.off{background:rgba(255,45,79,.15);color:#ff8a9a}.pill.new{background:rgba(255,255,255,.12)}
-code,pre{font-family:ui-monospace,Menlo,monospace}pre{background:#0a0a0c;border:1px solid var(--line);border-radius:16px;padding:14px;overflow-x:auto;font-size:12.5px;color:#d7d7de}
-.ep{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ep .m{font-size:11px;font-weight:900;background:#fff;color:#000;border-radius:6px;padding:2px 7px}
-.hero{padding:40px 0 10px}.hero h1{font-size:40px;line-height:1.1}.hero p{color:var(--muted);font-size:17px;max-width:640px}
-.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}.res{cursor:pointer}.res img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:14px;background:#111}.res b{display:block;font-size:13px;margin-top:6px}
+.scroll{overflow-x:auto}.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#cfcfd6;word-break:break-all}.copy{cursor:pointer}.copy.ok::after{content:" ✓ copied";color:var(--green)}
+.muted{color:var(--muted);font-size:13px}.dim{color:var(--dim)}.bad{color:#ff8a9a}.good{color:var(--green)}
+.pill{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;letter-spacing:1px;white-space:nowrap}.pill.on{background:rgba(50,215,75,.15);color:var(--green)}.pill.off{background:rgba(255,45,79,.15);color:#ff8a9a}.pill.new{background:rgba(255,255,255,.12)}
+code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:rgba(255,255,255,.08);padding:2px 6px;border-radius:7px}
+.codebox{position:relative;margin:10px 0}.codebox pre{margin:0;padding-top:38px}section,.endpoint{scroll-margin-top:72px}
+pre{background:#060607;border:1px solid var(--line);border-radius:16px;padding:14px 14px;overflow-x:auto;font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#d7d7de}
+.cp{position:absolute;top:8px;right:8px;font-size:11px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;border:1px solid var(--line2);cursor:pointer}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.tab{font-size:12.5px;font-weight:800;padding:7px 13px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:#d7d7de;cursor:pointer}.tab.on{background:#fff;color:#000}
+.tabpane{display:none}.tabpane.on{display:block}
+.endpoint{border:1px solid var(--line);border-radius:20px;padding:16px;margin:12px 0;background:rgba(255,255,255,.02)}
+.endpoint .head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.m{font-size:11px;font-weight:900;background:#fff;color:#000;border-radius:7px;padding:3px 8px}.path{font:700 14px ui-monospace,Menlo,monospace}
+.free{font-size:10.5px;font-weight:800;color:var(--green);background:rgba(50,215,75,.12);padding:3px 8px;border-radius:999px}
+.params{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px;margin:8px 0}.params code{white-space:nowrap}
+.try{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.try input{flex:1;min-width:180px;padding:9px 12px;font-size:13px}
+.out{display:none;margin-top:10px;max-height:340px;overflow:auto}
+.banner{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--line);margin-top:14px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--dim)}.dot.ok{background:var(--green);box-shadow:0 0 10px var(--green)}.dot.bad{background:var(--red);box-shadow:0 0 10px var(--red)}
+details{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0;background:rgba(255,255,255,.02)}summary{cursor:pointer;font-weight:800}
+.toc{display:flex;gap:8px;flex-wrap:wrap}.toc a{font-size:12.5px;text-decoration:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}.res{cursor:pointer}.res img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:14px;background:#111}.res b{display:block;font-size:13px;margin-top:6px;line-height:1.3}
 .links{display:flex;flex-wrap:wrap;gap:8px}video{width:100%;border-radius:18px;background:#000;margin-top:12px}
+.src{font-size:10px;font-weight:900;border-radius:6px;padding:2px 6px;margin-right:4px}.s1{background:#5ac8fa22;color:#5ac8fa}.s2{background:#32d74b22;color:#32d74b}.s3{background:#a78bfa22;color:#a78bfa}
+footer{margin-top:40px;color:var(--dim);font-size:12.5px;text-align:center}
 `;
-function page(title, body) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Cinedor API</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
+
+const COPY_JS = `<script>
+document.addEventListener("click",function(e){var b=e.target.closest(".cp");if(!b)return;var pre=b.parentElement.querySelector("pre");navigator.clipboard.writeText(pre.innerText).then(function(){b.textContent="Copied ✓";setTimeout(function(){b.textContent="Copy"},1500)})});
+document.addEventListener("click",function(e){var t=e.target.closest(".tab");if(!t)return;var g=t.dataset.g;document.querySelectorAll('.tab[data-g="'+g+'"]').forEach(function(x){x.classList.toggle("on",x===t)});document.querySelectorAll('.tabpane[data-g="'+g+'"]').forEach(function(x){x.classList.toggle("on",x.dataset.t===t.dataset.t)})});
+</script>`;
+
+function nav(active) {
+  const l = (href, label, cls = "") => `<a href="${href}" class="${cls}" ${active === href ? 'style="background:#fff;color:#000"' : ""}>${label}</a>`;
+  return `<div class="nav"><a class="brand" href="/"><span class="logo">C</span>Cinedor API</a>
+  <div class="navlinks">${l("/#start", "শুরু করুন", "hide-sm")}${l("/#endpoints", "API", "hide-sm")}${l("/player", "Test player")}${l("/status", "Status")}${l("/panel", "Panel")}</div></div>`;
+}
+
+function page(title, body, active = "") {
+  return `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Cinedor API</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>${CSS}</style></head><body><main>${nav(active)}${body}<footer>Cinedor API ${VERSION} · Made for Cinedor</footer></main>${COPY_JS}</body></html>`;
+}
+
+function codebox(code) {
+  return `<div class="codebox"><button class="cp" type="button">Copy</button><pre>${esc(code)}</pre></div>`;
 }
 
 function docsPage(origin) {
-  const ex = (p) => `curl -H "X-API-Key: YOUR_KEY" -H "X-Device-Id: my-phone-123" "${origin}${p}"`;
-  const ep = (m, p, d, q, e) => `<h3 class="ep"><span class="m">${m}</span><code>${p}</code></h3><p>${d}</p>${q ? `<p class="muted">Parameters: ${q}</p>` : ""}<pre>${esc(ex(e || p))}</pre>`;
-  return page("Docs", `
-  <div class="top"><b>Cinedor API</b><span><a class="ghost" href="/status">Status</a> <a class="ghost" href="/player">Test player</a> <a class="ghost" href="/panel">Owner panel</a></span></div>
-  <div class="card" id="banner" style="padding:12px 18px"><span class="muted">Checking servers…</span></div>
-  <script>fetch("/v1/status").then(r=>r.json()).then(j=>{document.getElementById("banner").innerHTML=(j.all_working?'<span class="pill on">ALL WORKING</span> ':'<span class="pill off">PROBLEM</span> ')+j.summary+' · <a href="/status">details</a>'}).catch(()=>{})</script>
-  <div class="hero"><h1>One API for three video sources.</h1><p>Search, details, every quality and language, playable links, live TV and link checks — from MovieBox, MovieLinkBD and MovieNestBD together, with one key.</p></div>
+  const ep = (o) => `
+  <div class="endpoint" id="${o.id}">
+    <div class="head"><span class="m">GET</span><span class="path">${o.path}</span>${o.free ? '<span class="free">KEY লাগে না</span>' : ""}</div>
+    <p>${o.bn}</p><p class="muted">${o.en}</p>
+    ${o.params ? `<div class="params">${o.params.map(([k, v]) => `<code>${k}</code><span class="muted">${v}</span>`).join("")}</div>` : ""}
+    ${codebox(`curl "${origin}${o.example}" \\\n  -H "X-API-Key: YOUR_KEY" \\\n  -H "X-Device-Id: my-phone-1"`)}
+    <div class="try"><input value="${esc(o.example)}" data-try><button class="mini on" type="button" onclick="tryIt(this)">▶ Try it</button></div>
+    <pre class="out"></pre>
+  </div>`;
 
-  <div class="card"><h2>1 · Your key (বাংলায় নিচে দেখুন)</h2>
-  <p>Every request needs two headers:</p>
-  <pre>X-API-Key: cdk_xxxxxxxxxxxxxxxxxxxxxxxx
-X-Device-Id: any-fixed-id-of-this-device</pre>
-  <p><b>One key = one device.</b> The first device id that uses a key owns it; other devices get <code>KEY_IN_USE</code>. Keep the device id the same forever on that device (save it once, e.g. a random id stored in the app).</p>
-  <p class="muted">Keys can have an end date and a daily limit. Check yours with <code>/v1/me</code>.</p></div>
+  const android = `// build.gradle: implementation("com.squareup.okhttp3:okhttp:4.12.0")
+// ExoPlayer for videos, WebView for EMBED (MovieNestBD) links.
 
-  <div class="card"><h2>2 · Endpoints</h2>
-  ${ep("GET", "/v1/status", "Live health of every part (Server 1, Server 2, Live TV, keys database) and recent problems. No key needed. Show it in your app when something is down.", "", "/v1/status")}
-  ${ep("GET", "/v1/me", "Your key: name, end date, daily limit and use.")}
-  ${ep("GET", "/v1/home", "Trending (s1) + newest uploads (s2), and both merged.")}
-  ${ep("GET", "/v1/search", "Search both sources at once. Same title on both sources shows once; the other source is in <code>also</code>.", "<code>q</code> (min 2 letters)", "/v1/search?q=godzilla")}
-  ${ep("GET", "/v1/detail", "Story, seasons and episodes, cast.", "<code>source</code> (s1 or s2), <code>id</code>, <code>path</code> (s1, from search)", "/v1/detail?source=s1&id=123456&path=the-movie-abc")}
-  ${ep("GET", "/v1/streams", "Every playable link of both sources: quality, format (HLS/MP4), audio language, the headers the link needs, and a ready <code>play</code> link that works in any player (no headers needed). Subtitles in <code>captions</code>.", "<code>source</code>, <code>id</code>, <code>path</code>, <code>title</code> (adds the other source), <code>season</code>, <code>episode</code>", "/v1/streams?source=s1&id=123456&path=the-movie-abc&title=The%20Movie")}
-  <p class="muted"><b>Sources:</b> <code>s1</code> MovieBox · <code>s2</code> MovieLinkBD · <code>s3</code> MovieNestBD. Links with <code>format: "EMBED"</code> (s3) are the site's own player page: open <code>play</code> in a WebView or iframe instead of a video player. For s3, <code>/v1/detail</code> also lists what the site offers to download (quality, language, size) and the other seasons.</p>
-  ${ep("GET", "/v1/tv", "Live TV channels with all backup links (each with a <code>play</code> link).", "<code>q</code> (optional name filter)", "/v1/tv?q=sports")}
-  ${ep("GET", "/v1/check", "Checks whether a video link works right now (status, type, speed).", "<code>url</code>, <code>referer</code> (optional)", "/v1/check?url=https%3A%2F%2Fexample.com%2Fvideo.m3u8")}
-  </div>
+val API = "${origin}"
+val KEY = "cdk_your_key"
+// A fixed id for this phone (save it once, reuse it forever).
+val deviceId = prefs.getString("device_id", null)
+    ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("device_id", it).apply() }
 
-  <div class="card"><h2>3 · Play a video</h2>
-  <p>Use the <code>play</code> link from <code>/v1/streams</code> or <code>/v1/tv</code> in ExoPlayer, VLC, hls.js or a browser <code>&lt;video&gt;</code>. It already carries your key, so treat it like a password.</p>
-  <pre>const r = await fetch("${origin}/v1/streams?source=s1&id=ID&path=PATH", {
-  headers: { "X-API-Key": KEY, "X-Device-Id": DEVICE }
-}).then(r =&gt; r.json());
-video.src = r.streams[0].play;   // HLS: use hls.js on Chrome/Android web</pre></div>
+fun call(path: String): JSONObject {
+    val req = Request.Builder().url(API + path)
+        .header("X-API-Key", KEY).header("X-Device-Id", deviceId).build()
+    OkHttpClient().newCall(req).execute().use { return JSONObject(it.body!!.string()) }
+}
 
-  <div class="card"><h2>4 · Errors</h2>
-  <pre>{ "ok": false, "error": { "code": "KEY_IN_USE", "message": "..." } }</pre>
-  <p class="muted">NO_KEY · BAD_KEY · KEY_OFF · KEY_EXPIRED · NO_DEVICE · KEY_IN_USE · DAILY_LIMIT · BAD_QUERY · BAD_ID · BAD_URL · NOT_FOUND</p></div>
+// 1) Search  2) Pick a result  3) Get links  4) Play
+val results = call("/v1/search?q=dark").getJSONArray("results")
+val first = results.getJSONObject(0)
+val s = call("/v1/streams?source=\${first.getString("source")}&id=\${Uri.encode(first.getString("id"))}" +
+             "&path=\${Uri.encode(first.optString("path"))}&title=\${Uri.encode(first.getString("title"))}&season=1&episode=1")
+val link = s.getJSONArray("streams").getJSONObject(0)
+if (link.getString("format") == "EMBED") {
+    webView.settings.javaScriptEnabled = true
+    webView.loadUrl(link.getString("play"))          // the site's own player
+} else {
+    player.setMediaItem(MediaItem.fromUri(link.getString("play")))   // HLS or MP4
+    player.prepare(); player.play()
+}`;
+  const web = `<video id="v" controls playsinline></video>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script>
+const API = "${origin}", KEY = "cdk_your_key";
+const DEVICE = localStorage.device || (localStorage.device = crypto.randomUUID());
+const call = (p) => fetch(API + p, { headers: { "X-API-Key": KEY, "X-Device-Id": DEVICE } }).then(r => r.json());
 
-  <div class="card"><h2>বাংলায় নিয়ম</h2>
-  <p>১. প্রতিটা request-এ দুইটা জিনিস পাঠাতে হবে: <code>X-API-Key</code> (আপনার key) আর <code>X-Device-Id</code> (এই ফোন বা অ্যাপের একটা স্থায়ী id)।</p>
-  <p>২. <b>একটা key শুধু একটা ডিভাইসে চলে।</b> যে ডিভাইস প্রথম ব্যবহার করবে key সেটার হয়ে যাবে। অন্য ডিভাইসে দিলে <code>KEY_IN_USE</code> আসবে। ডিভাইস বদলাতে হলে মালিককে বলুন, তিনি প্যানেল থেকে "Free device" করে দেবেন।</p>
-  <p>৩. খোঁজা: <code>/v1/search?q=নাম</code> → তথ্য: <code>/v1/detail</code> → ভিডিও: <code>/v1/streams</code> → <code>play</code> লিংকটা যেকোনো প্লেয়ারে চালান।</p>
-  <p>৪. key-এর মেয়াদ আর দিনে কতবার ব্যবহার করা যাবে তা <code>/v1/me</code> থেকে দেখুন। সীমা শেষ হলে <code>DAILY_LIMIT</code> আসবে, রাত ১২টা (UTC) পর আবার চালু।</p>
-  <p>৫. <code>play</code> লিংকে আপনার key থাকে, তাই কাউকে শেয়ার করবেন না।</p></div>
-  <p class="muted">Cinedor API ${VERSION}</p>`);
+const { results } = await call("/v1/search?q=dark");
+const r = results[0];
+const { streams } = await call(\`/v1/streams?source=\${r.source}&id=\${encodeURIComponent(r.id)}&path=\${encodeURIComponent(r.path||"")}&title=\${encodeURIComponent(r.title)}&season=1&episode=1\`);
+const s = streams[0];
+if (s.format === "EMBED") {                 // MovieNestBD: show its player
+  v.outerHTML = \`<iframe src="\${s.play}" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0"></iframe>\`;
+} else if (s.format === "HLS" && Hls.isSupported()) {
+  const h = new Hls(); h.loadSource(s.play); h.attachMedia(v);
+} else {
+  v.src = s.play;
+}
+</script>`;
+  const python = `import requests
+API, KEY, DEVICE = "${origin}", "cdk_your_key", "my-pc-1"
+H = {"X-API-Key": KEY, "X-Device-Id": DEVICE}
+
+r = requests.get(API + "/v1/search", params={"q": "dark"}, headers=H).json()
+item = r["results"][0]
+s = requests.get(API + "/v1/streams", headers=H, params={
+    "source": item["source"], "id": item["id"], "path": item.get("path", ""),
+    "title": item["title"], "season": 1, "episode": 1}).json()
+for link in s["streams"]:
+    print(link["source"], link["quality"], link["format"], link["audio"], link["play"])`;
+
+  const body = `
+  <section class="hero">
+    <span class="eyebrow">● Cinedor API ${VERSION}</span>
+    <h1><span>এক Key-তে তিনটা সার্ভারের সব মুভি।</span></h1>
+    <p class="lead">MovieBox, MovieLinkBD আর MovieNestBD — খোঁজা, তথ্য, সিজন-পর্ব, সব quality আর ভাষা, চালানোর লিংক আর Live TV, সব একটা API থেকে। নিজের অ্যাপ, ওয়েবসাইট বা TV-তে সহজে ব্যবহার করুন।</p>
+    <div class="cta"><a class="primary" href="#start">শুরু করুন</a><a class="ghost" href="/player">▶ টেস্ট প্লেয়ার</a><a class="ghost" href="/status">সার্ভার স্ট্যাটাস</a></div>
+    <div class="chips"><span class="chip">3 Servers</span><span class="chip">HLS · MP4 · Embed</span><span class="chip">সব ভাষা ও quality</span><span class="chip">Live TV</span><span class="chip">Subtitles</span><span class="chip">Android · Web · TV</span></div>
+    <div class="banner" id="banner"><span><span class="dot"></span>সার্ভার চেক করা হচ্ছে…</span><a class="muted" href="/status">বিস্তারিত →</a></div>
+  </section>
+
+  <div class="toc"><a href="#start">১. শুরু করুন</a><a href="#key">২. Key কীভাবে কাজ করে</a><a href="#flow">৩. ভিডিও চালানোর নিয়ম</a><a href="#endpoints">৪. সব API</a><a href="#code">৫. কোড উদাহরণ</a><a href="#errors">৬. Error-এর মানে</a><a href="#faq">৭. প্রশ্ন-উত্তর</a></div>
+
+  <section id="start" class="card">
+    <h2>১. শুরু করুন — ৩টা ধাপ</h2>
+    <div class="grid3">
+      <div class="step"><div class="n">1</div><b>Key নিন</b><span class="muted">মালিকের কাছ থেকে একটা key নিন। দেখতে এমন: <code>cdk_…</code>। একটা key একটা ডিভাইসে চলে।</span></div>
+      <div class="step"><div class="n">2</div><b>দুইটা header পাঠান</b><span class="muted">প্রতিটা request-এ <code>X-API-Key</code> (আপনার key) আর <code>X-Device-Id</code> (এই ডিভাইসের একটা স্থায়ী id)।</span></div>
+      <div class="step"><div class="n">3</div><b>খুঁজুন আর চালান</b><span class="muted"><code>/v1/search</code> → <code>/v1/streams</code> → <code>play</code> লিংক প্লেয়ারে দিন। ব্যস!</span></div>
+    </div>
+    <div class="grid3" style="margin-top:12px">
+      <div class="feature"><div class="i">🔎</div><b>তিন সার্ভারে একসাথে খোঁজা</b><span class="muted">একই মুভি একবার আসে, অন্য সার্ভারে থাকলে <code>also</code>-তে দেখায়।</span></div>
+      <div class="feature"><div class="i">🎞️</div><b>সব quality আর ভাষা</b><span class="muted">480p থেকে 1080p, Hindi, Bangla, Dual Audio — যেখানে যা আছে সব।</span></div>
+      <div class="feature"><div class="i">📺</div><b>Live TV</b><span class="muted">সব চ্যানেল, প্রতিটার ব্যাকআপ লিংকসহ।</span></div>
+    </div>
+  </section>
+
+  <section id="key" class="card">
+    <h2>২. Key কীভাবে কাজ করে</h2>
+    <div class="grid2">
+      <div class="feature"><b>🔐 এক key = এক ডিভাইস</b><p class="muted">প্রথম যে ডিভাইস (<code>X-Device-Id</code>) key ব্যবহার করে, key তার হয়ে যায়। অন্য ডিভাইসে দিলে <code>KEY_IN_USE</code> আসে। ফোন বদলালে মালিককে বলুন — তিনি প্যানেল থেকে "Free device" করে দেবেন।</p></div>
+      <div class="feature"><b>📱 App key (অনেক ডিভাইস)</b><p class="muted">মালিক নিজের অ্যাপের জন্য এমন key বানাতে পারেন যেটা সব ফোনে একসাথে চলে। তখন <code>X-Device-Id</code> লাগে না।</p></div>
+      <div class="feature"><b>⏳ মেয়াদ আর দৈনিক সীমা</b><p class="muted">key-এর শেষ তারিখ আর দিনে কতবার ডাকা যাবে তা থাকতে পারে। <code>/v1/me</code> থেকে দেখুন। সীমা রাত ১২টায় (UTC) আবার শুরু হয়।</p></div>
+      <div class="feature"><b>🙈 Key গোপন রাখুন</b><p class="muted"><code>play</code> লিংকের ভেতরে key থাকে। লিংক বা key কাউকে শেয়ার করবেন না।</p></div>
+    </div>
+    ${codebox(`X-API-Key: cdk_xxxxxxxxxxxxxxxxxxxxxxxx\nX-Device-Id: my-phone-1`)}
+  </section>
+
+  <section id="flow" class="card">
+    <h2>৩. ভিডিও চালানোর নিয়ম</h2>
+    <p>প্রতিটা লিংকের <code>format</code> দেখে প্লেয়ার বেছে নিন:</p>
+    <table>
+      <tr><th>format</th><th>কোথা থেকে</th><th>কীভাবে চালাবেন</th></tr>
+      <tr><td><code>HLS</code></td><td><span class="src s1">s1</span><span class="src s2">s2</span> Live TV</td><td><code>play</code> লিংক ExoPlayer / VLC / hls.js-এ দিন।</td></tr>
+      <tr><td><code>MP4</code></td><td><span class="src s1">s1</span><span class="src s2">s2</span></td><td><code>play</code> লিংক যেকোনো প্লেয়ারে বা <code>&lt;video&gt;</code>-এ দিন।</td></tr>
+      <tr><td><code>EMBED</code></td><td><span class="src s3">s3</span> MovieNestBD</td><td>এটা সাইটের নিজের প্লেয়ারের পাতা। অ্যাপে <b>WebView</b>-এ, ওয়েবসাইটে <b>iframe</b>-এ খুলুন। প্লেয়ারের ভেতরে সাইটের নিজের নিয়ম আর বিজ্ঞাপন থাকতে পারে।</td></tr>
+    </table>
+    <p class="muted">💡 HLS/MP4-এর <code>play</code> লিংক আমাদের সার্ভার দিয়ে যায়, তাই কোনো আলাদা header লাগে না। নিজের অ্যাপে সরাসরি চালাতে চাইলে <code>url</code> + <code>headers</code> ব্যবহার করুন — এতে আরো দ্রুত চলে।</p>
+    <p class="muted">💡 সিরিজে <code>season</code> আর <code>episode</code> দিন। <code>title</code> দিলে অন্য সার্ভারের একই মুভির লিংকও যোগ হয় — বেশি quality আর ভাষা পাবেন।</p>
+  </section>
+
+  <section id="endpoints" class="card">
+    <h2>৪. সব API</h2>
+    <p class="muted">নিচে আপনার key বসিয়ে প্রতিটা API এখানেই চালিয়ে দেখতে পারবেন।</p>
+    <div class="form" style="grid-template-columns:2fr 1fr"><label>আপনার key<input id="tk" placeholder="cdk_..."></label><label>Device id<input id="td" placeholder="auto"></label></div>
+    ${ep({ id: "e-status", path: "/v1/status", free: true, example: "/v1/status", bn: "প্রতিটা সার্ভার (Server 1, 2, 3, Live TV, ডাটাবেস) এখন চলছে কিনা আর সাম্প্রতিক সমস্যা। অ্যাপে \"সার্ভারে সমস্যা\" দেখাতে এটা ব্যবহার করুন।", en: "Live health of every part and recent problems." })}
+    ${ep({ id: "e-me", path: "/v1/me", example: "/v1/me", bn: "আপনার key-এর নাম, মেয়াদ, দৈনিক সীমা আর আজ কতবার ব্যবহার হলো।", en: "Your key: name, end date, daily limit and use." })}
+    ${ep({ id: "e-home", path: "/v1/home", example: "/v1/home", bn: "ট্রেন্ডিং (s1), নতুন আপলোড (s2), MovieNestBD-এর নতুন (s3), আর তিনটা মিলিয়ে একটা তালিকা।", en: "Trending, latest and MovieNestBD home, plus all merged." })}
+    ${ep({ id: "e-search", path: "/v1/search", example: "/v1/search?q=dark", params: [["q", "যা খুঁজবেন (কমপক্ষে ২ অক্ষর)"]], bn: "তিন সার্ভারে একসাথে খোঁজা। প্রতিটা ফলাফলে <code>source</code> (s1/s2/s3), <code>id</code>, <code>path</code>, পোস্টার, সাল আর ধরন থাকে।", en: "Search all three sources at once." })}
+    ${ep({ id: "e-detail", path: "/v1/detail", example: "/v1/detail?source=s3&id=dark-s1", params: [["source", "s1, s2 বা s3"], ["id", "খোঁজার ফলাফলের id"], ["path", "s1-এর জন্য (খোঁজার ফলাফলে থাকে)"]], bn: "গল্প, সিজন আর পর্ব, অভিনেতা। s3-তে আরো থাকে অন্য সিজনের তালিকা আর কোন quality/ভাষা/সাইজ আছে।", en: "Story, seasons, episodes, cast." })}
+    ${ep({ id: "e-streams", path: "/v1/streams", example: "/v1/streams?source=s3&id=dark-s1&title=Dark%20S1&season=1&episode=1", params: [["source, id, path", "খোঁজার ফলাফল থেকে"], ["title", "দিলে অন্য সার্ভারের একই মুভির লিংকও আসে"], ["season, episode", "সিরিজের জন্য"]], bn: "চালানোর সব লিংক: quality, format (HLS/MP4/EMBED), ভাষা, আর প্লেয়ারে দেওয়ার মতো <code>play</code> লিংক। সাবটাইটেল থাকে <code>captions</code>-এ।", en: "Every playable link with a ready play link; subtitles in captions." })}
+    ${ep({ id: "e-tv", path: "/v1/tv", example: "/v1/tv?q=sports", params: [["q", "চ্যানেলের নাম দিয়ে ছাঁকা (ইচ্ছামতো)"]], bn: "Live TV-এর সব চ্যানেল, প্রতিটার ব্যাকআপ লিংক আর <code>play</code> লিংকসহ।", en: "Live TV channels with backup links." })}
+    ${ep({ id: "e-check", path: "/v1/check", example: "/v1/check?url=https%3A%2F%2Fexample.com%2Fvideo.m3u8", params: [["url", "যে ভিডিও লিংক চেক করবেন"], ["referer", "লাগলে (ইচ্ছামতো)"]], bn: "একটা ভিডিও লিংক এখন চলছে কিনা, কত দ্রুত সাড়া দেয়।", en: "Checks whether a video link works right now." })}
+  </section>
+
+  <section id="code" class="card">
+    <h2>৫. কোড উদাহরণ</h2>
+    <p class="muted">কপি করে নিজের key বসিয়ে দিলেই চলবে।</p>
+    <div class="tabs"><span class="tab on" data-g="c" data-t="a">Android (Kotlin)</span><span class="tab" data-g="c" data-t="w">Website (JavaScript)</span><span class="tab" data-g="c" data-t="p">Python</span></div>
+    <div class="tabpane on" data-g="c" data-t="a">${codebox(android)}</div>
+    <div class="tabpane" data-g="c" data-t="w">${codebox(web)}</div>
+    <div class="tabpane" data-g="c" data-t="p">${codebox(python)}</div>
+    <h3>উত্তর দেখতে এমন হয় (/v1/streams)</h3>
+    ${codebox(`{
+  "ok": true,
+  "streams": [
+    { "source": "s1", "quality": "1080p", "format": "MP4", "audio": "Hindi",
+      "url": "https://…", "headers": { "Referer": "https://…" }, "play": "${origin}/v1/proxy?…" },
+    { "source": "s3", "quality": "Auto", "format": "EMBED", "audio": "Dual Audio",
+      "url": "https://embed.…", "play": "https://embed.…" }
+  ],
+  "captions": [ { "language": "en", "label": "English", "url": "https://…" } ],
+  "languages": ["Hindi", "Dual Audio"]
+}`)}
+  </section>
+
+  <section id="errors" class="card">
+    <h2>৬. Error-এর মানে</h2>
+    ${codebox(`{ "ok": false, "error": { "code": "KEY_IN_USE", "message": "..." } }`)}
+    <table>
+      <tr><th>code</th><th>মানে</th><th>কী করবেন</th></tr>
+      <tr><td><code>NO_KEY</code></td><td>key পাঠানো হয়নি</td><td><code>X-API-Key</code> header দিন</td></tr>
+      <tr><td><code>BAD_KEY</code></td><td>key ভুল বা মুছে ফেলা</td><td>key ঠিক করে কপি করুন</td></tr>
+      <tr><td><code>KEY_OFF</code></td><td>মালিক key বন্ধ করেছেন</td><td>মালিকের সাথে যোগাযোগ করুন</td></tr>
+      <tr><td><code>KEY_EXPIRED</code></td><td>key-এর মেয়াদ শেষ</td><td>নতুন key নিন</td></tr>
+      <tr><td><code>NO_DEVICE</code></td><td>device id পাঠানো হয়নি</td><td><code>X-Device-Id</code> header দিন</td></tr>
+      <tr><td><code>KEY_IN_USE</code></td><td>key অন্য ডিভাইসে বসানো</td><td>মালিককে "Free device" করতে বলুন</td></tr>
+      <tr><td><code>DAILY_LIMIT</code></td><td>আজকের সীমা শেষ</td><td>রাত ১২টার (UTC) পর আবার চেষ্টা করুন</td></tr>
+      <tr><td><code>BAD_QUERY</code> / <code>BAD_ID</code> / <code>BAD_URL</code></td><td>দরকারি জিনিস দেওয়া হয়নি</td><td>উপরের API তালিকায় parameter দেখুন</td></tr>
+      <tr><td><code>SERVER_ERROR</code></td><td>কোনো সার্ভার সাময়িক সমস্যায়</td><td><a href="/status">Status</a> দেখুন, একটু পরে চেষ্টা করুন</td></tr>
+    </table>
+  </section>
+
+  <section id="faq" class="card">
+    <h2>৭. প্রশ্ন-উত্তর</h2>
+    <details><summary>EMBED লিংক আমার প্লেয়ারে চলে না কেন?</summary><p class="muted">EMBED মানে ভিডিও ফাইল না, সাইটের নিজের প্লেয়ারের পাতা। এটা WebView (অ্যাপ) বা iframe (ওয়েবসাইট)-এ খুলতে হয়।</p></details>
+    <details><summary>একটা মুভিতে একাধিক লিংক কেন?</summary><p class="muted">তিন সার্ভারের সব quality আর ভাষা একসাথে আসে। প্রথমটা না চললে পরেরটা চালান — অ্যাপে নিজে থেকে পরেরটায় যাওয়ার ব্যবস্থা রাখা ভালো।</p></details>
+    <details><summary>কোনো সার্ভার কাজ না করলে কীভাবে জানবো?</summary><p class="muted"><a href="/status">Status</a> পাতা বা <code>/v1/status</code> দেখুন। প্রতি কয়েক মিনিটে নিজে থেকে চেক হয়, সমস্যা থাকলে কোন সার্ভার আর কখন থেকে তা দেখায়।</p></details>
+    <details><summary>ফোন বদলালে key কী হবে?</summary><p class="muted">নতুন ফোনে <code>KEY_IN_USE</code> আসবে। মালিককে বলুন, তিনি প্যানেল থেকে "Free device" করলে নতুন ফোনে আবার চলবে।</p></details>
+    <details><summary>সাবটাইটেল কোথায়?</summary><p class="muted"><code>/v1/streams</code>-এর উত্তরে <code>captions</code>-এ (যেখানে সার্ভার দেয়)। প্লেয়ারে subtitle হিসেবে যোগ করুন।</p></details>
+  </section>
+
+  <script>
+  (function(){
+    var k=document.getElementById("tk"),d=document.getElementById("td");
+    try{k.value=localStorage.getItem("cdapi_key")||"";d.value=localStorage.getItem("cdapi_dev")||("web-"+Math.random().toString(36).slice(2,10));}catch(e){}
+    window.tryIt=function(btn){var box=btn.closest(".endpoint"),out=box.querySelector(".out"),p=box.querySelector("[data-try]").value.trim();
+      try{localStorage.setItem("cdapi_key",k.value.trim());localStorage.setItem("cdapi_dev",d.value.trim());}catch(e){}
+      out.style.display="block";out.textContent="Loading…";
+      fetch(p,{headers:{"X-API-Key":k.value.trim(),"X-Device-Id":d.value.trim()}}).then(function(r){return r.text()}).then(function(t){try{out.textContent=JSON.stringify(JSON.parse(t),null,2).slice(0,6000)}catch(e){out.textContent=t.slice(0,3000)}}).catch(function(e){out.textContent=String(e)})};
+    fetch("/v1/status").then(function(r){return r.json()}).then(function(j){document.getElementById("banner").innerHTML='<span><span class="dot '+(j.all_working?"ok":"bad")+'"></span>'+(j.all_working?"সব সার্ভার চলছে":"সমস্যা: "+j.summary)+'</span><a class="muted" href="/status">বিস্তারিত →</a>'}).catch(function(){});
+  })();
+  </script>`;
+  return page("Docs", body, "/");
 }
 
 function playerPage() {
   return page("Test player", `
-  <div class="top"><h1>Test player</h1><a class="ghost" href="/">Docs</a></div>
+  <div class="top"><div><h1>টেস্ট প্লেয়ার</h1><p class="muted">key দিয়ে যেকোনো মুভি বা সিরিজ খুঁজে, সব লিংক দেখে চালিয়ে পরীক্ষা করুন।</p></div></div>
   <div class="card"><div class="form">
     <label class="wide">API key<input id="k" placeholder="cdk_..."></label>
-    <label>Search<input id="q" placeholder="Movie or series"></label>
+    <label>খুঁজুন<input id="q" placeholder="মুভি বা সিরিজের নাম" onkeydown="if(event.key==='Enter')go()"></label>
     <button class="primary" onclick="go()">Search</button></div>
     <p id="msg" class="muted"></p></div>
-  <div class="card" id="resCard" style="display:none"><h2>Results</h2><div class="results" id="res"></div></div>
+  <div class="card" id="resCard" style="display:none"><h2>ফলাফল</h2><div class="results" id="res"></div></div>
   <div class="card" id="detCard" style="display:none"><h2 id="dt"></h2><p id="ds" class="muted"></p>
-    <div id="eps" class="links"></div><h3>Links</h3><div class="links" id="links"></div><video id="v" controls playsinline></video></div>
+    <div id="eps" class="links"></div><h3>লিংক</h3><p class="muted">যেকোনো লিংকে চাপুন। <span class="src s3">EMBED</span> লিংক সাইটের নিজের প্লেয়ারে খোলে।</p><div class="links" id="links"></div><video id="v" controls playsinline></video></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
   <script>
   const $=(i)=>document.getElementById(i);
-  let dev=localStorage.getItem("cdapi_dev");if(!dev){dev="web-"+Math.random().toString(36).slice(2,12);localStorage.setItem("cdapi_dev",dev)}
-  $("k").value=localStorage.getItem("cdapi_key")||"";
-  async function call(p){localStorage.setItem("cdapi_key",$("k").value.trim());const r=await fetch(p,{headers:{"X-API-Key":$("k").value.trim(),"X-Device-Id":dev}});const j=await r.json();if(!j.ok)throw new Error(j.error?j.error.code+": "+j.error.message:"Error");return j}
+  let dev="";try{dev=localStorage.getItem("cdapi_dev")||"";if(!dev){dev="web-"+Math.random().toString(36).slice(2,12);localStorage.setItem("cdapi_dev",dev)}$("k").value=localStorage.getItem("cdapi_key")||""}catch(e){dev="web-"+Math.random().toString(36).slice(2,12)}
+  async function call(p){try{localStorage.setItem("cdapi_key",$("k").value.trim())}catch(e){};const r=await fetch(p,{headers:{"X-API-Key":$("k").value.trim(),"X-Device-Id":dev}});const j=await r.json();if(!j.ok)throw new Error(j.error?j.error.code+": "+j.error.message:"Error");return j}
   function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-  async function go(){$("msg").textContent="Searching…";try{const j=await call("/v1/search?q="+encodeURIComponent($("q").value));$("msg").textContent=j.results.length+" found";$("resCard").style.display="";
-    $("res").innerHTML=j.results.map((r,i)=>'<div class="res" data-i="'+i+'"><img src="'+esc(r.poster)+'" loading="lazy"><b>'+esc(r.title)+'</b><span class="muted">'+r.source+(r.also.length?" + "+r.also.map(a=>a.source).join(","):"")+' · '+r.type+'</span></div>').join("");
+  async function go(){$("msg").textContent="খোঁজা হচ্ছে…";try{const j=await call("/v1/search?q="+encodeURIComponent($("q").value));$("msg").textContent=j.results.length+"টা পাওয়া গেছে";$("resCard").style.display="";
+    $("res").innerHTML=j.results.map((r,i)=>'<div class="res" data-i="'+i+'"><img src="'+esc(r.poster)+'" loading="lazy"><b>'+esc(r.title)+'</b><span class="muted"><span class="src '+r.source+'">'+r.source+'</span>'+r.also.map(a=>'<span class="src '+a.source+'">'+a.source+'</span>').join("")+' '+r.type+'</span></div>').join("");
     [...document.querySelectorAll(".res")].forEach(el=>el.onclick=()=>open(j.results[el.dataset.i]))}catch(e){$("msg").textContent=e.message}}
   let cur=null;
-  async function open(r){cur=r;$("detCard").style.display="";$("dt").textContent=r.title;$("ds").textContent="Loading…";$("links").innerHTML="";$("eps").innerHTML="";
+  async function open(r){cur=r;$("detCard").style.display="";$("dt").textContent=r.title;$("ds").textContent="লোড হচ্ছে…";$("links").innerHTML="";$("eps").innerHTML="";$("detCard").scrollIntoView({behavior:"smooth"});
     try{const d=await call("/v1/detail?source="+r.source+"&id="+encodeURIComponent(r.id)+"&path="+encodeURIComponent(r.path||""));$("ds").textContent=d.synopsis||"";
-      if(d.seasons&&d.seasons.length){$("eps").innerHTML=d.seasons.map(s=>s.episodes.map(e=>'<button class="mini" onclick="links('+s.season+','+e+')">S'+s.season+' E'+e+'</button>').join("")).join("")}else links(0,0)}catch(e){$("ds").textContent=e.message}}
-  async function links(se,ep){$("links").textContent="Loading links…";try{const j=await call("/v1/streams?source="+cur.source+"&id="+encodeURIComponent(cur.id)+"&path="+encodeURIComponent(cur.path||"")+"&title="+encodeURIComponent(cur.title)+"&season="+se+"&episode="+ep);
-    if(!j.streams.length){$("links").textContent="No links.";return}
-    $("links").innerHTML=j.streams.map((s,i)=>'<button class="mini" data-i="'+i+'">'+esc(s.quality)+' · '+s.format+(s.audio?' · '+esc(s.audio):'')+' · '+s.source+'</button>').join("");
-    [...$("links").querySelectorAll("button")].forEach(b=>b.onclick=()=>play(j.streams[b.dataset.i].play,j.streams[b.dataset.i].format))}catch(e){$("links").textContent=e.message}}
+      if(d.seasons&&d.seasons.length&&d.seasons[0].episodes.length){$("eps").innerHTML=d.seasons.map(s=>s.episodes.map(e=>'<button class="mini" onclick="links('+s.season+','+e+',this)">S'+s.season+' E'+e+'</button>').join("")).join("")}else links(0,0)}catch(e){$("ds").textContent=e.message}}
+  async function links(se,ep,btn){document.querySelectorAll("#eps .mini").forEach(b=>b.classList.remove("on"));if(btn)btn.classList.add("on");$("links").textContent="লিংক আনা হচ্ছে…";try{const j=await call("/v1/streams?source="+cur.source+"&id="+encodeURIComponent(cur.id)+"&path="+encodeURIComponent(cur.path||"")+"&title="+encodeURIComponent(cur.title)+"&season="+se+"&episode="+ep);
+    if(!j.streams.length){$("links").textContent="কোনো লিংক পাওয়া যায়নি।";return}
+    $("links").innerHTML=j.streams.map((s,i)=>'<button class="mini" data-i="'+i+'"><span class="src '+s.source+'">'+s.source+'</span>'+esc(s.quality)+' · '+s.format+(s.audio?' · '+esc(s.audio):'')+'</button>').join("");
+    [...$("links").querySelectorAll("button")].forEach(b=>b.onclick=()=>{$("links").querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");play(j.streams[b.dataset.i].play,j.streams[b.dataset.i].format)})}catch(e){$("links").textContent=e.message}}
   let hls=null;function play(u,f){const v=$("v");if(hls){hls.destroy();hls=null}
     const old=document.getElementById("emb");if(old)old.remove();
-    if(f==="EMBED"){v.pause();v.style.display="none";const fr=document.createElement("iframe");fr.id="emb";fr.src=u;fr.allowFullscreen=true;fr.style.cssText="width:100%;aspect-ratio:16/9;border:0;border-radius:18px;margin-top:12px;background:#000";v.after(fr);return}
+    if(f==="EMBED"){v.pause();v.style.display="none";const fr=document.createElement("iframe");fr.id="emb";fr.src=u;fr.allowFullscreen=true;fr.setAttribute("allow","autoplay; fullscreen; picture-in-picture");fr.style.cssText="width:100%;aspect-ratio:16/9;border:0;border-radius:18px;margin-top:12px;background:#000";v.after(fr);return}
     v.style.display="";
     if(f==="HLS"&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(u);hls.attachMedia(v)}else v.src=u;v.play().catch(()=>{})}
-  </script>`);
+  </script>`, "/player");
 }
 
 // ------------------------------------------------------------------ entry
