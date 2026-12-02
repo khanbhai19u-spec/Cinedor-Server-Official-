@@ -1523,11 +1523,12 @@ function playerPage() {
     catch(e){$("hint").textContent=e.message}}
   // Server / Quality / Dub / Sub shown here, outside the video; tapping one tells the player.
   const send=(m)=>{const f=document.querySelector("#pbox iframe");if(f)f.contentWindow.postMessage(Object.assign({cinedor:"set"},m),"*")};
-  const bn=(n)=>String(n).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
+  const bn=(n)=>String(n).replace(/\\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
   function chips(id,list,lab,on,click){$(id).innerHTML=list.map((x,i)=>'<button class="chipb'+(on(x)?" on":"")+'" data-i="'+i+'">'+esc(lab(x))+'</button>').join("");[...$(id).children].forEach(b=>b.onclick=()=>click(list[b.dataset.i]))}
   addEventListener("message",(e)=>{const d=e.data||{};if(d.cinedor!=="info")return;$("vinfo").style.display="";$("vt").textContent=d.title||"";
     $("rowS").style.display=d.servers.length>1?"":"none";chips("cS",d.servers,x=>x.name+" ("+bn(x.count)+")",x=>x.on,x=>send({server:x.id}));
-    const qs=d.qualities;$("nQ").textContent="· "+bn(new Set(qs.map(x=>x.label)).size)+"টা";$("rowQ").style.display=qs.length?"":"none";chips("cQ",qs,x=>x.label+(x.audio?" · "+x.audio:""),x=>x.on,x=>send({quality:x.i}));
+    const qs=d.qualities;$("nQ").textContent="· সব সার্ভার মিলে "+bn(qs.length)+"টা";$("rowQ").style.display=qs.length?"":"none";
+    chips("cQ",qs,x=>x.label+(x.audio?" · "+x.audio:"")+" · "+x.server.replace("Server ","S"),x=>x.on,x=>send({pick:x.id}));
     $("nA").textContent="· "+bn(d.audios.length)+"টা";$("rowA").style.display=d.audios.length?"":"none";chips("cA",d.audios,x=>x.name,x=>x.on,x=>send({audio:x.name}));
     const subs=[{i:-1,label:"বন্ধ",on:!d.subs.some(x=>x.on)}].concat(d.subs);$("nC").textContent="· "+bn(d.subs.length)+"টা";$("rowC").style.display=d.subs.length?"":"none";chips("cC",subs,x=>x.label,x=>x.on,x=>send({sub:x.i}));
     $("nE").textContent="· "+bn(d.episodes.length)+"টা";$("rowE").style.display=d.episodes.length?"":"none";chips("cE",d.episodes,x=>x.label,x=>x.on,x=>send({ep:x.id}))});
@@ -1673,13 +1674,14 @@ let EPS=[],epGo=null,epCur="";
 function info(){try{if(parent===window)return;const cs=groups[cur]||[];
   parent.postMessage({cinedor:"info",title:$("bt").textContent,
     servers:order().map(k=>({id:k,name:NAME[k]||k,on:k===cur,count:groups[k].length})),
-    qualities:cs.map((x,i)=>({i,label:x.format==="EMBED"?"Player":x.quality,audio:x.audio||"",on:x===cur_s})),
+    qualities:order().flatMap(k=>groups[k].map((x,i)=>({id:k+"|"+i,label:x.format==="EMBED"?"Player":x.quality,audio:x.audio||"",server:NAME[k]||k,on:x===cur_s}))),
     audios:[...new Set(Object.values(groups).flat().map(x=>x.audio).filter(Boolean))].map(a=>({name:a,on:!!cur_s&&cur_s.audio===a})),
     subs:caps.map((c,i)=>({i,label:c.label||c.language||("Subtitle "+(i+1)),on:i===capOn})),
     episodes:EPS.map(([a,b])=>({id:a+"-"+b,label:"S"+a+" E"+b,on:epCur===a+"-"+b}))},"*")}catch(e){}}
 addEventListener("message",(e)=>{const d=e.data||{};if(d.cinedor!=="set")return;
   if(d.server&&groups[d.server])pick(groups[d.server][0]);
   if(d.quality!=null&&groups[cur]&&groups[cur][d.quality])pick(groups[cur][d.quality],true);
+  if(d.pick){const [g,i]=String(d.pick).split("|");if(groups[g]&&groups[g][i])pick(groups[g][i],g===cur)}
   if(d.audio){const all=Object.values(groups).flat().filter(x=>x.audio===d.audio).sort((a,b)=>(a.source===cur?-1:1)-(b.source===cur?-1:1)||rank(b)-rank(a));if(all[0])pick(all[0],true)}
   if(d.sub!=null){capOn=Number(d.sub);applyCap();info()}
   if(d.ep&&epGo){const [a,b]=String(d.ep).split("-").map(Number);epGo(a,b)}});
@@ -1715,7 +1717,7 @@ function menu(view){const m=$("menu");const S=groups[cur]||[];let h="";
     '<button class="it" data-v="q">Quality ও ভাষা <small>'+esc(cur_s?(cur_s.format==="EMBED"?"Player":cur_s.quality+(cur_s.audio?" · "+cur_s.audio:"")):"")+'</small></button>'+
     (caps.length?'<button class="it" data-v="c">সাবটাইটেল <small>'+esc(capOn<0?"বন্ধ":(caps[capOn].label||caps[capOn].language))+'</small></button>':"")+
     '<button class="it" data-v="s">গতি <small>'+V.playbackRate+'x</small></button>'}
-  else if(view==="q"){h='<div class="h"><button data-v="">‹</button>Quality ও ভাষা</div>'+S.map((x,i)=>'<button class="it'+(x===cur_s?" sel":"")+'" data-q="'+i+'">'+esc(x.format==="EMBED"?"Player":x.quality)+(x.audio?" · "+esc(x.audio):"")+' <small>'+x.format+'</small></button>').join("")}
+  else if(view==="q"){h='<div class="h"><button data-v="">‹</button>Quality ও ভাষা (সব সার্ভার)</div>'+order().map(k=>groups[k].map((x,i)=>'<button class="it'+(x===cur_s?" sel":"")+'" data-p="'+k+"|"+i+'">'+esc(x.format==="EMBED"?"Player":x.quality)+(x.audio?" · "+esc(x.audio):"")+' <small>'+esc(NAME[k]||k)+'</small></button>').join("")).join("")}
   else if(view==="c"){h='<div class="h"><button data-v="">‹</button>সাবটাইটেল</div><button class="it'+(capOn<0?" sel":"")+'" data-c="-1">বন্ধ</button>'+caps.map((c,i)=>'<button class="it'+(i===capOn?" sel":"")+'" data-c="'+i+'">'+esc(c.label||c.language||("Subtitle "+(i+1)))+'</button>').join("")}
   else if(view==="sv"){h='<div class="h"><button data-v="">‹</button>Server</div>'+order().map(k=>'<button class="it'+(k===cur?" sel":"")+'" data-sv="'+k+'">'+esc(NAME[k]||k)+' <small>'+groups[k].length+'টা লিংক</small></button>').join("")}
   else if(view==="ep"){h='<div class="h"><button data-v="">‹</button>পর্ব</div>'+EPS.map(([a,b])=>'<button class="it'+(epCur===a+"-"+b?" sel":"")+'" data-ep="'+a+"-"+b+'">S'+a+' E'+b+'</button>').join("")}
@@ -1725,6 +1727,7 @@ function menu(view){const m=$("menu");const S=groups[cur]||[];let h="";
   m.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>pick(S[b.dataset.q],true));
   m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{capOn=Number(b.dataset.c);applyCap();closeMenu();info();tip(capOn<0?"সাবটাইটেল বন্ধ":"সাবটাইটেল চালু")});
   m.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{V.playbackRate=Number(b.dataset.r);closeMenu();tip(V.playbackRate+"x")});
+  m.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const [g,i]=b.dataset.p.split("|");pick(groups[g][i],g===cur);closeMenu()});
   m.querySelectorAll("[data-sv]").forEach(b=>b.onclick=()=>{pick(groups[b.dataset.sv][0]);closeMenu()});
   m.querySelectorAll("[data-ep]").forEach(b=>b.onclick=()=>{const [a,c]=b.dataset.ep.split("-").map(Number);closeMenu();epGo&&epGo(a,c)})}
 $("st").onclick=(e)=>{e.stopPropagation();$("menu").classList.contains("on")?closeMenu():menu()};
