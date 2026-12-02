@@ -500,6 +500,7 @@ async function proxy(request, url, key) {
 const PARTS = {
   s1: "Cinedor Server 1",
   s2: "Cinedor Server 2",
+  s3: "Cinedor Server 3",
   tv: "Live TV list",
   db: "Keys database",
 };
@@ -519,6 +520,7 @@ async function runChecks(env) {
   const results = {
     s1: await timed(async () => { const r = await S1.search("avengers"); if (!r.length) throw new Error("Search gave no results"); }),
     s2: await timed(async () => { const r = await fetch(s2base(env) + "/health"); if (!r.ok) throw new Error("Answered " + r.status); }),
+    s3: await timed(async () => { const r = await S3.home(env); if (!r.length) throw new Error("Home page gave no titles"); }),
     tv: await timed(async () => {
       const u = ((env.TV_PLAYLISTS || "").split(",").map((x) => x.trim()).filter(Boolean)[0]) || DEFAULT_TV[0];
       const r = await fetch(u); if (!r.ok) throw new Error("Playlist answered " + r.status);
@@ -609,8 +611,8 @@ async function api(request, env, url, ctx) {
     return json({ ok: true, key: { name: r.name, expires_at: r.expires_at ? new Date(r.expires_at).toISOString() : null, daily_limit: r.daily_limit, used_today: r.used_day === today() ? r.used_today + 1 : 1, total: r.total + 1 } });
   }
   if (path === "/v1/home") {
-    const [a, b] = await Promise.all([settled(S1.trending()), settled(S2.home(env))]);
-    return json({ ok: true, trending: a, latest: b, all: merge(a, b) });
+    const [a, b, c] = await Promise.all([settled(S1.trending()), settled(S2.home(env)), settled(S3.home(env))]);
+    return json({ ok: true, trending: a, latest: b, nest: c, all: merge(a, b, c) });
   }
   if (path === "/v1/search") {
     const q = (p.get("q") || "").trim();
@@ -629,26 +631,14 @@ async function api(request, env, url, ctx) {
     const source = p.get("source"), id = p.get("id") || "";
     const se = Number(p.get("season") || 0), ep = Number(p.get("episode") || 0);
     if (!id) return err(400, "BAD_ID", "id= is required.");
-    // Only real video links (s1, s2). s3 is catalog-only, so turn an s3 request into a search by name.
+    // Both systems together: the site's own player (EMBED, from s3) and direct video links (s1, s2).
     const getStreams = (src, sid, spath) =>
-      src === "s2" ? S2.streams(env, sid, se, ep) : S1.streams(sid, spath || "", se, ep);
-    const finders = { s1: (t) => S1.search(t), s2: (t) => S2.search(env, t) };
-    let src = source === "s2" ? "s2" : "s1";
-    let mainId = id, mainPath = p.get("path") || "";
+      src === "s3" ? S3.streams(env, sid, se, ep) : src === "s2" ? S2.streams(env, sid, se, ep) : S1.streams(sid, spath || "", se, ep);
+    const finders = { s1: (t) => S1.search(t), s2: (t) => S2.search(env, t), s3: (t) => S3.search(env, t) };
+    const src = ["s2", "s3"].includes(source) ? source : "s1";
     const title = p.get("title") || "";
-    if (source === "s3") {
-      // Find the same title on a server that gives playable links.
-      let found = null;
-      if (title.length >= 2) {
-        for (const k of ["s1", "s2"]) {
-          try { found = (await finders[k](title)).find((o) => norm(o.title) === norm(title)); } catch (_) {}
-          if (found) { src = k; mainId = found.id; mainPath = found.path || ""; break; }
-        }
-      }
-      if (!found) return json({ ok: true, streams: [], captions: [], languages: [], note: "No playable link found for this title yet." });
-    }
-    const main = await getStreams(src, mainId, mainPath);
-    // Also the same title from the other server (by name), so every quality and language shows.
+    const main = await getStreams(src, id, p.get("path") || "");
+    // Also the same title from the other sources (by name): direct links + embed, all together.
     const extras = title.length >= 2 ? await Promise.all(Object.keys(finders).filter((k) => k !== src).map(async (k) => {
       try {
         const m = (await finders[k](title)).find((o) => norm(o.title) === norm(title));
@@ -976,6 +966,7 @@ for link in s["streams"]:
       <tr><th>format</th><th>কীভাবে চালাবেন</th></tr>
       <tr><td><code>HLS</code></td><td><code>play</code> লিংক ExoPlayer / VLC / hls.js-এ দিন।</td></tr>
       <tr><td><code>MP4</code></td><td><code>play</code> লিংক যেকোনো প্লেয়ার বা <code>&lt;video&gt;</code>-এ দিন।</td></tr>
+      <tr><td><code>EMBED</code></td><td>এটা প্লেয়ারের পাতা। অ্যাপে <b>WebView</b>-এ, ওয়েবসাইটে <b>iframe</b>-এ <code>play</code> খুলুন।</td></tr>
     </table>
     <p class="muted">💡 <code>play</code> লিংক Cinedor-এর সার্ভার দিয়ে যায়, তাই আলাদা header লাগে না। আরো দ্রুত চালাতে চাইলে <code>url</code> + <code>headers</code> ব্যবহার করুন।</p>
     <p class="muted">💡 সিরিজে <code>season</code> ও <code>episode</code> দিন। <code>title</code> দিলে সব সার্ভারের একই মুভির লিংক একসাথে আসে — বেশি quality ও ভাষা।</p>
@@ -1066,6 +1057,9 @@ function playerPage() {
     $("links").innerHTML=j.streams.map((s,i)=>'<button class="mini" data-i="'+i+'"><span class="src '+s.source+'">'+s.source+'</span>'+esc(s.quality)+' · '+s.format+(s.audio?' · '+esc(s.audio):'')+'</button>').join("");
     [...$("links").querySelectorAll("button")].forEach(b=>b.onclick=()=>{$("links").querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");play(j.streams[b.dataset.i].play,j.streams[b.dataset.i].format)})}catch(e){$("links").textContent=e.message}}
   let hls=null;function play(u,f){const v=$("v");if(hls){hls.destroy();hls=null}
+    const old=document.getElementById("emb");if(old)old.remove();
+    if(f==="EMBED"){v.pause();v.style.display="none";const fr=document.createElement("iframe");fr.id="emb";fr.src=u;fr.allowFullscreen=true;fr.setAttribute("allow","autoplay; fullscreen; encrypted-media; picture-in-picture");fr.style.cssText="width:100%;aspect-ratio:16/9;border:0;border-radius:18px;margin-top:12px;background:#000";v.after(fr);return}
+    v.style.display="";
     if(f==="HLS"&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(u);hls.attachMedia(v)}else v.src=u;v.play().catch(()=>{})}
   </script>`, "/player");
 }
