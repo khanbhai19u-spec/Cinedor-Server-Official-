@@ -96,3 +96,14 @@ Panel → Key বানান → প্ল্যান: ১ মাস, ৩ ম�
 - **Panel:** ৫ বার ভুল পাসওয়ার্ডে ১৫ মিনিট লক, অন্য সাইটের ফর্ম বন্ধ, HttpOnly/Secure/SameSite cookie।
 - **সব পাতায়:** CSP, X-Frame-Options, HSTS, nosniff, Referrer-Policy, Permissions-Policy।
 - চাইলে `SIGN_SECRET` নামে আলাদা Secret দিন (না দিলে `ADMIN_PASSWORD` থেকে সই হয়)।
+
+## Vercel দিয়ে ওয়েবসাইট লাইভ
+
+API চলে Cloudflare-এ (ডাটাবেস D1 আর cron শুধু ওখানে চলে)। Vercel শুধু সুন্দর ঠিকানা দেয় আর সব অনুরোধ Cloudflare-এ পাঠায় (`vercel.json`)। ভিডিও সবসময় সরাসরি Cloudflare থেকে যায়, তাই Vercel-এর ফ্রি সীমা খরচ হয় না।
+
+1. vercel.com → **Add New → Project** → এই GitHub রিপো বেছে **Import**।
+2. Framework: **Other**, Build Command ও Output খালি রাখুন → **Deploy**।
+3. হয়ে গেলে `https://<নাম>.vercel.app` খুললেই পুরো সাইট (Docs, Player, Status, Panel) চলবে।
+4. নিজের ডোমেইন লাগালে Cloudflare Worker-এ Variable `PUBLIC_URL` = `https://আপনার-ডোমেইন` দিন।
+
+Cloudflare Worker-এর ঠিকানা বদলালে `vercel.json`-এ `server.cinedor.workers.dev` বদলে দিন।

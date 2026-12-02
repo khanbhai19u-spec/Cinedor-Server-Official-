@@ -147,7 +147,8 @@ async function checkKey(env, request, url, path) {
   if (!row.active) return { error: err(403, "KEY_OFF", "This API key has been turned off.") };
   if (row.expires_at && now() > row.expires_at) return { error: err(403, "KEY_EXPIRED", "This API key has expired.") };
   const doms = domainList(row.domains);
-  if (doms.length && request.headers.get("Sec-Fetch-Site") !== "same-origin" && !hostOk(siteOf(request), doms)) {
+  // (Play links skip this: they were signed after a website-checked request and can't be changed.)
+  if (doms.length && path !== "/v1/proxy" && request.headers.get("Sec-Fetch-Site") !== "same-origin" && !hostOk(siteOf(request), doms)) {
     return { error: err(403, "DOMAIN_LOCKED", "This key works only on its own website.") };
   }
 
@@ -669,7 +670,10 @@ async function tvChannels(env) {
 const LINK_TTL = 6 * 3600;
 function signSecret(env) { return (env.SIGN_SECRET || env.ADMIN_PASSWORD || "cinedor") + ".links"; }
 async function linkSig(env, key, target, ref, exp) { return (await hmac(signSecret(env), [key, target, ref || "", exp].join("|"))).slice(0, 32); }
+let WORKER_ORIGIN = "";
 async function proxyUrl(env, origin, key, target, referer, exp) {
+  // Videos always go straight to the Cloudflare worker, even when the website is opened through Vercel.
+  origin = (env.WORKER_URL || "").replace(/\/$/, "") || WORKER_ORIGIN || origin;
   exp = exp || Math.floor(Date.now() / 1000) + LINK_TTL;
   const sig = await linkSig(env, key, target, referer, exp);
   return `${origin}/v1/proxy?key=${encodeURIComponent(key)}&u=${encodeURIComponent(target)}${referer ? "&r=" + encodeURIComponent(referer) : ""}&exp=${exp}&sig=${sig}`;
@@ -1748,7 +1752,12 @@ export default {
   },
 
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
+    let url = new URL(request.url);
+    WORKER_ORIGIN = url.origin;
+    // Opened through Vercel (or your own domain set in PUBLIC_URL): show that address in pages and links.
+    const fwd = (request.headers.get("X-Forwarded-Host") || "").toLowerCase().split(",")[0].trim();
+    const pubHost = (() => { try { return env.PUBLIC_URL ? new URL(env.PUBLIC_URL).host.toLowerCase() : ""; } catch (_) { return ""; } })();
+    if (fwd && fwd !== url.host && (fwd === pubHost || /^[a-z0-9-]+\.vercel\.app$/.test(fwd))) { url = new URL(request.url); url.protocol = "https:"; url.host = fwd; }
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     try {
       if (url.pathname.startsWith("/v1/")) return await api(request, env, url, ctx);
