@@ -30,6 +30,8 @@ const TV_BUILTIN_GZ = "H4sIAHfuD2sC/+V9iXbjOJLgr3Br38xWzTQp3kf2q9cj2/KRtmWXJNtZ3
 /** Cinedor logo (256×256 JPEG), served at /logo.jpg and as the favicon. */
 const LOGO_B64 = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwQDAwQEBAQFBQQFBwsHBwYGBw4KCggLEA4RERAOEA8SFBoWEhMYEw8QFh8XGBsbHR0dERYgIh8cIhocHRz/2wBDAQUFBQcGBw0HBw0cEhASHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBz/wAARCAEAAQADASIAAhEBAxEB/8QAHQAAAgEFAQEAAAAAAAAAAAAAAAEFAgMEBgcICf/EAFMQAAEDAwEEBQcFCgsFCQAAAAEAAgMEBREGEiExQQcTUWGBFCIyQnGRoQgVUrHRFhgjYnKClLLB0hczQ0RTVldzkpXhJTQ2osIkJkVjZnSFo/H/xAAbAQEAAgMBAQAAAAAAAAAAAAAAAwUBAgQGB//EADgRAAIBAwIDAwsCBQUAAAAAAAABAgMEEQUSEyExQVFxBhQiMmGBkaGx0fAV4RYzNFLBIyVCYvH/2gAMAwEAAhEDEQA/APACaQQgBCEIAQEIQAhJGEA0eKSEAIQhANCSEAIQhAPKSEIBoQkgHlJCaAEJIQDQhCAEIQgBCEIAQhCAEIQgEmhCAEk0IAwkmlzQAhCrjjfK9kcbS97yGta0ZJJ4ABAUIXeuj75K2rNVxxVt6/2Hb34cGzM2ql47o/V/OI9i9LaL+TdpLSgjkgs7a2sZv8quGJn57Q0jZb4Bc1S6hDkuZb2ui3Fdbp4gvb9up4U030e6q1cR8yafuNcw/wApDA4xj2vPmj3rqdk+SP0hXRjH1YtFqaeIrK0OcPzYw5e8INLzhrWZIjA3NG4D2Dks2PSz9xcSud3dR9IlrDQ7SH8yo38jxtR/IqqcNNw1zb4jzFNRSS/FzmqepPkY6ZYB5Vra4yHn1VBG363letWaXHMLRek/Vtg6LrX5TdJA+slaTT0bHAPk/GP0W55n2DJWruKx0U9K09vak2/E4lJ8jnQsMT5JNV3wNYMueYoWtA7SSNy5tqfof6JNPlzG62vdTI3lBSwvb/iJaPcSoTXXTRfta1D2uqfJqHJ2II9zGjuHM95yfYuczOE7y+aV8jz6zjkqSMqz5t4NZ2enQ5RhufjhfuSdw0rpESOFBf64NHA1FMw/qvUYdExz7qO90MruTZcxE/WFRiMeqVW3B4MKlTqLt+hzu1s5cnTS8HL/AC2vkRdy0pd7U0yVFE8wj+VixIz/ABNz8VCre6KvrLe7apJpYj2NduPhwV2oht9+z84Uopqp387pWhuT2uZwPhgqRVJL1kcdbSIy50Jc+5/f7peJz9Cmr1pitsobK9omo3nzKmLew+3sPcVDKVNNZRS1aU6UnCosNAkhCyRgmhHBACSE+KAMIQhACEIQBlJCEA0ZSyhACELoHRF0R33pg1PHaLSzqqWLD62vkaTFSRZ9I9rjvDW8Se4EjDeObNoxcntj1MDo46MtR9Kd/ZZtO0RmmAD5p3+bDTMz6cjuQ+J4AFfQjog+TFpjothhq3tF11FsjbuM7P4s8xEzfsDv9I9vJdF6O+j/AE90Xaap7Dp6kENMzzpZnYMtTJjfJI7m4+4DcMBbX5Q1cdSrv5LoX1pacH0msy+hjxWiBg3NCy2UUTfVCt+VDPHcn5W0c1CtqO6TqPqzIEDByVXVtCw/LBlWau709DS1FXVTNhpqeN0ssjzuY1oyT7gs5RrsmzVOljpRtnRTpea61YZLWSZjo6UnHWyY59jW8SfDiQvmfrrXt219fqq7XWqknnnftEu3ewAcgBuA5BbX0+dKlX0m6zqakPey2wHqqaAndHGDuHtPpHvPcuUNUlOOfSYrVOFmjD3v/Hgvm/cXQ85WVTxulOAMqzBCZHAAcVt9isxkLSWqbJrRoubMWisj5gDsqZg00d3mLeLTYhstGytkhsrGtHmj3KNzLyhaRxzOWt03g+j8EnWDZ9T4LqMtrazPm7lhS21u/DVHuZ3xtodxoENHJTNezZa+CQbL4njaa4cwQtJ1Zoc0UElztbXOom75oM5dT9/ezv5c+1doltzd4xhWY6Y0z9puM8MEZBHMEcwtoVHFnHfaTTu6e2XJro+79jzIhbz0iaPZY6ptwoGYtdU7GwMnyeTiWew8W92RxC0ZdsWpLKPnlxQnb1HSqLDQ0kIWSEE8pIQDyhJNACEIQBhCMoygEmgICA2HQ+i7pr/U1BYLREJKurfjad6ETBvdI88mtG8/aV9OOjfR1j6K9J0un7IwbDPwlRUuGJKqYjzpH/UByGAuIdAHR5F0Z6VFbWxgalvEbJanaHnU0JAdHD3HBD3d5A9VdWffMY85Vlzc+ltXQ9po+itUlWmub+SN/deBn0lQbvnG9c/N6z6yYvHa7K4+IXf6f7DfvnbI9JVfOm7eVoDbuRvyrrbuTv2tyzxA7A3o3Mccrzz8qTpSfZdOx6co5sVFeBJUYO/qwfNb4kZPc3vXTJbyyGJ8skgbGwFzieQG8leDOlbVkusdY19c5xLC87DT6reDR4NA+KloriSw+hy3cVa0nNdei8f2NKJL3FziS4nJJ5q5GzJCTGqQoqfrHhWBQU4OTJGzUHWSNyF1TT1oGy3zVrGnraS5p2V1mxW8BrQBvWkmXVtSwjPt9tDWDzd6k/J9loGOCzoKYNYN2E5WbsfFRNlpBEHPCMqPmjHZuUvUcTgKLmcMYWDpiiLljGd6w5oxyWfO4ZKwJHLBKkWqZ8cT5GVEcc1JUMMU8UjA9j2HtadxwcHwXNdXdFdPUvqJtONMdfEfwlqc7aEg47UDjvdkb9g+d2F3BdCmfjOFHXVxkpoappw+AiJ5HZxYfDBHuR1Jw9KJyXWl218tlZc30favzuPOL2Oje5jwWuacEEYIKXBdk1dpmPWNLPcKRgbqGBhfI1o/39gG8/3oG/8AHA+kN/Gyu6jVjVjuR841LTaun1nSq+596EhCalK8EZRlJACeUIQCQmjCAS6f0HaWpb1qp94u0PWWHTsfzhVtcPNmc3+Li/PeBu7AVzHC9NQWj7gOizTtmLeruWoKmOtrs+ljcWMPsaB4kqKtPZBstdGs/O7qMZdFzZ2IagqJgZaiTbqZSZJndr3b3fEpG7FxG/vWlRXB2G+dnKyG1pJ4rzzeXzPsCoxisI3Bl0O/zlktuJIBytOjrXHmsllYe1Mmrpo2v5wPbuVbbk4c9y1cVvPO5VeWHkUyacJFvpK1T816RrvPw+oHVcd+zjLvgMeK8dyOdNK+V+9z3Fx9pXZOmm9Pe2Gia44GAR3nefgG+9cugt8EFIytulT5JSvGY2hu1NP+Qzs/GOB3qztY4hnvPH65VjKvw84UDAjZtFbJZqF73NcI3uA47LS76lr8urmUZLbRbqenA4T1IE8x7/OGyPBvio6t1Rerh/vF0rHt+j1pDR4DcuxQkzz36lRp+qm38F+e47darzbLaB5TI9hHa0D6yFuVt6S9LU2yHVjwfyAf2ryky41kZyyqmae6QrKivk4P/aGxzt/HGHe8LV0ZHTS1+HRxx8z2fQ6/0xXNAju0TSf6Rrm/HGFJ+VU1azbpKmGdv0onh31LxdBPBW76clrwMmN3pD2HmpOgutwtkgkpquaNw3jDioXDBc0NTUkpJZXej1VVAtzv4qEqpACe1cstHTBcacCK6RtqouG2Nzx4/wD6twi1FR3WlbUU0wcx3Ec29xWjTRdW1xSrcoPn3GfNKsCacDO9R890aMgOysCW5tI9LeiOtpIkJZwAd+5Y8UjaiR1K44ZVNMWTycfRPg4NUTJcAQd6xJK0ne12HDgRyKzjPUjlLHQdPVyU8rJGOdHLG4EEbi1w+wrR+kW0RQ10V4pI2spbltF8bBhsU4xttA5A5Dh3OxyW8XgtNe6dgwyqa2oaPyhkjwdtDwUdcKL52sVzoSNp4j8ph7pIwTu9rNse5Q28uHU+RX6/aq9s20vSjzX+V70cjQhCtz5aCEJoAQhCAaSSEBtvRlpoas1xaLbK0upTL11Tu3dSwbb/AHgY8V3LpZvJr7/Y3cAGmTZ5DL3rV/k+WwUdv1LqKQAOaxlBA7vd58nwawfnJdIM7nXKyy53GmH6zlx3LzlHt/Jyjwrd131bXwT/APTb6erOw3fxWayp38QtYoarbgYc8lJRzc1StH0JSysk/FU81ktqc81AMn34J4rIZUjcMlYBNiq38VcbVDhniods+cdisV1W6Glme0+cGnZ9vL4rKNW8LJzTpCrqf5xNxq2CSOPJihdwmkcfNB/FDWtJ9oHNcmr6+oudVJU1UhkmfxJ5DkAOQHAAcFsHSBePnPUE0Mbs01CPJ4+8t3Od4uB8AFq2Vf0KeyCyfHdXvfOrmbj6ufxgUIRwU5VDVKEICqN7o3texxa5pyCOIW10NW24U/WYAmZukaB7j4rU1I2Oo6m5QtJwyY9W72H/AFwVHVhuXtLDTrp0KqT9V9fuT7ollWytlttQHNcRG7c9o5jtV7ydwJaRgg4IVDqYnkuHiZ5HtFbyg1OPVEzPcnbZbtbwrPl57So+sjeySEb8mFhPu/0VnzlIksE8ruo3zRKGt3HeqTV7lGeckdvsW2EaO6kbZTONfa6aQb3U0j4Hew+e363LPt8fk9XBI4ea17dodozg/AlYugMVVXXW94yZohKz8ph/dc73Le26ZldG4hnIrhrLEy5sXxaHPwPMdwpvIq+qpjxgldH7iR+xYymdWMEeqLy0cBVy/rFQ6uU8rJ8hqR2zce5ghJNZNASTQEAkxxQm0Fzg0DJO4BAendG0gsnRTYaYANmrutrpMc9t2G/8jGrUNeZdR2aYfyfWRHweT/1Bb7qDZt7KG2xbmUNNFTgdmwwN/YtM1TD5Tp+QgZdTzCTwcMH4tC4JvLZ9OtKPCtI012IsWWp2qdozvCm2TYK02x1OyAFsrJc81WTjzL+2q7qaJRkwJ4rIbLjgotknPsV9suFHg6NxJifZ5rHuNSG0+0fRaQ4+xuXH9VWOtzjBUVqar6ixXN+cFlLKQewuAYP11JSjumkcl/W4VtUn3J/Q4HLI6aV8jzl7yXE95VCaF6I+KgkmjCASE8IQAgbjnmEIwgOoUkwulvp7g3eJRsyY9WQbnDx4+KzqG3OrpNlgw1ozI/kxvaVzvT2pqzTsshgbHNTy46yCYZY/v7j3roFt6aoKCLYl0lb6nG8B9RK1g79luBn25VfUtp7ns6HtbLX7bgxVzlSXJ8s59pnVVo8ondIGbLdwaDyAGB8Fa+YSeSvfw+0mf+BbP+kTfaqh0+0n9RbP+kzfaofNa5bfxJpP9r+Bj/c+7sVJsDuxZf8AD9R5z9wln/SZvtR/D9R5/wCBLP8ApM32p5rXNX5R6Q/+L+AWWllsl5o7gxpPk8gc4fSbwcPdlelYja5qF8sDmkGLrG94I3LzV/D9R/1Ds/6TP9qib10419daau22y0UlriqmGIujlfI6NjtzgwuPm5G7njJxhbK1qv1iCflJYU03QT8Pb2HN73VivvNwq2nLZ6iSQHuLiQsBMowrRcj59JuTbYBCEIYEmEBHNAGVMaTpBX6pstKRls1ZCwjuLxn4KGW2dGjQdd2IngyoD/8ACCf2LD6EtGO+pGPe0dw1HV+UXaofnOZCfioqRoqaeop3cJ43M8eI+ICVdNt1b3E8Ssd0hbgg7xvyuDGT6kntSNIoJDBMWOyC04K2umn2mg5Wu3yEU1zdKwYjnHWDuPNZ1vqMtAJXHViT2k9rcDYWPyFeY/dlR7Jdw3q+2TPNc+CzUjOa/CgNbybOlLq4HBcIo/fID/0KW21rWvZtjSc4z/GVcDfc2Qqe2WasSp16e3T6vgckyhCSvT5INCEZQAUJJoAQhCAMpITQAhCSAaEk0AIKEkA0cEIQAhJNACOCEIAwtp6OXbGs7W7sMh/+ty1dbBod+xqq3H8Zw97HBYl0Z0Wn9RT8V9TqtRMDO496ofL5pwsWSTMxVTnblxYPpblyMO6QeV0bsb5IPPb3jmP2qIpJ9kjBU26Xq3Bw3kcu1QdVB5LVHY/in+cw93YoqsO0xTnhpon6ababxWY1+4KBpJ8KVjkyAuGSLinPKM3rFrnSAf8AunH33Bnwif8Aap3bUBrs7WkWn6NwZ8Yn/Yp7Vf6qKjyhf+31Pd9TlyMJpK6PlgIQhACEIJQAhCaASEZSQAnuQEIAQhJANCEZQAhJNACEIQAhCSAaltLzdTqG2vJ/l2t95x+1RCv0U3k1XTz/ANFI1/uOVhm9OWyal3M64934U70F+easzOHXPI4ZOPYqS/dlciR9Jc8hI7KsPaKqIweuDtRnv5jxVTzkBY8hwcjcVlrKwRb9ryWIHkHB4jipaCbIAJUdNiZvlDB5w3StHI/S9hVUEnBV9SG18y3taqaJoSZUZq9nW6MrDzirad/vbIPsWVFJnCt3gGp0rf4W7y2KKcfmSjPwcUt3iqiHW6e+wq+ByXKSaFdnycEISQAmkmgBCSEAIQhANCSEAITSQAhCeEAk0YSQDQEk0AIwhCAEIQgOl2+o8pt9JMTkvibn2jcfiFkh+M5Wv6VqettroicmCQjHcd4+OVNkrmksPB7yzrcW3hP2Dc7KsPcm5ytOciJJMUcxgk2wMg7nNPBw7FffG2MNliJdBJ6J5g8we9YbyqqWt8me5r2dZBJuezPHvHYQtKlPejNvdcGWJdCThkyOKlbZTeXvqqI/z2lmgH5RYdn/AJgFDugMDY5Y3dZTS+hIPqPYR2LPoKw0lRBUM9OF7Xj2g5VZLMJHp4qF1RlTfajkBSU5rC3NtepLjBGMQOkMsOP6N/nN+BCg1fJ5WUfGqkHTm4S6p4BCMoWTQEIyjKAXFMBATCA6Z0RdDdb0qT1r/nSmtNsowGvrKiN0gdId4Y1rd5ON5Odwx2hdYd8jhmcDpCtx/wDj5f3l3voN6LYNP9Fmmo6iLZrKunFdOCMHbl84A94bsDwXTo9IUe7zQq+pcVNzUeh6u10qy4MZVm9zXM8a/ecN/tAt3+Xy/vI+84H9oFu/QJf3l7Sbo+hPFoVY0fQZ9ALTziv7CX9M07/seK/vNx/aBbv8vl/eR95sP6/27/L5f3l7abpC3/0YV1ulba3jG1Z49b2Gr03Tu6XxPEH3m3/r+3/5fL+8sC9fJKjstukqpOkG0gDc3r6SSJm0dwBeXYAJIGe9e8Tpq2AbomkrxF8qLVLbjq52naJwbb6De9jeDnjIGfHaPiFtCtVbw2aT06x2NxTz4nl2vop7ZXVNFVMMdTTSOikYfVc04I94WOp/WcpqNQSzn0p4oZHHtcYm5PiclQC708rJ5erDZNx7mCEIWTQEIKRQAhPCEBOaWququDoSfNnYW/nDeP2jxW3OcRwXOIZnQSslYcPjcHA94XQ4pm1MMczPQkaHDuzyUVRdp6TRK+YSovs5/n52gSrbjvVTtytOKjRbyZQ4qy5XCdytkrc55MzLddX25z2uYJqWXdLA47nd47CORClXxMMPllFIZqLOCT6cJPqvHLuPA/Ba04q9QV9RbakT00mw8DB3ZDhzBB3EHsKjq0VUXtOi0v528sdYmTrS2m42Wku0YzLREUtQOewTmN3vJb/hXPl2e2XO13IvjDI6WWoYYp6KV2IKhp4hjz6B5gO3A8DyXOtXaSq9LV/Vyxymkmy6nmezG23sPY4cx4jcQltKUVw59nQqNftYSqeeUOcZdfY/3+prqSZSXUebBCeEIAWy9HumH6y1tYrG1pLK2qYyUj1YgcyO8GBxWtAFxAAySvUXyfNFx6YZeb7XtIvEUDKZsZ/mpmydg/8AmFjXEj1QQDvJAirVOHByO/TbOV3XjTXTPM9hRahiawMjw2JoAY0cGtG4DwCuHUbB6y4990Rb6yp+6M53ux4qk4x9J/TF3HZRqZg9b4oOqWjg9cVOpHD1ladqUj193tWOMzH6XE7U7VjQNz/irD9Wj6fxXFJNUH6fxWNLqdxIw74pxmbrTI9x2ev1y2go6iqLx+BYXjfzxu+OF8+NU3p181Fc7g9xcZ53ODu0DcPgF3PpC1jJS6Xr9l5D3s2G+07h8TnwXnOkp3VEscLfSkcGDxOF127bi5Mqb+nGnUVGPvIfVJ/2sGc2QQtPt6tv2qGUnqOqbW3y4TR46p0zgzH0QcD4AKLVrHojwFeSlVk13sE0IWSIEIQgGkhJAMLatL1ofBJSPPnR+ez2HiPfv8StVV6kqn0dTHOz0mHOO0cwsSWVg6bS4dvVVT4+Bvz1YcrsUzKmBk0Zyx4yFbeN6gR69tSSkujLR5q2VW4q05bI55CKpKZKWFsiJiIyp636rrKS2yWqsjhuVnk9KirAXNb3scPOjcORaQoLCeFh4Yjns7S9Ppax3Ml9tujrdK7+bXIFzB3CZg/WaPao+bo91EwF1PbzXR8n0EjKkH/ASfeFlYSDNk7Q3HtHFY3tEEtLo1OaTXgRzdDaoccN03eSf/Yy/urNj6O74zDrjFBaojxfcJmxEfmb3nwaVkurarZ2PKZ9ns6x2PrWGWnOefanEZGtIpRfpNv5fclqU2vSxD7S4110H/iM0eyyA9sMZ35/HdvHJoO9d10uX6d0RZLe8nyutDrrVOccuL5sbAPeI2tP55XENG2Eal1Lbra92xBNJmd/0IWjakd4NBXWL1fBcrnVVbGiOOV+Y4xwjYNzGj2NAHgq+9qclE9XoFlBTdSKxGPTxZsL7se3f7VZ+dyTjO9am64HtVs15I4quwereDbXXfHrfFY0l4JPpH3rVn1pPNWjWHhlMGuUbK66kj0uKtG6En0uHetbNU4DOVadV7Iy5+y0by48hzK2UW+SI51YwWX0RgdId0NSKOia7jmZ4zy3hv8A1H3LT21IttNPWZw+JmI/7x25vu3nwVdZWOutxmqQ04kdhjeYaNzR7sLXr9XtneylhdtQwklzhwe/mfYOA8Vb0KWMR7j59qd7ynW7ZdPz2Ih+KEIXceQBCCkgGjKEcUAITSQCQmgICc09cvJ5fJZXfgpD5pPqu/1W0SR81ztbhp+7isYKad34Zo81x9YKOce1F9pV4v6eo/D7GU9qsuClZaYjiFhSQnsWikW9Sk0YhVPNXHNIVBW6ZzNMfJVAKkKtoytZMkpxyxhqZaVdaxV7Cgcizp0eRhuYqCxZjmLNsVkmv92p7fAQ10x86R3oxsG9zz3AAnwTekss1dFt4Rsmj6U2SwVt2cNmpumaKmzxEQIMzh7Tss8XK86oJ35VV7uMFTVMhogW22jjFPStPERt9Y97jlx7yowz4VfUzOW5l7bONvTVNGaZyFT125YRmzzVPX45rXYSO5M4ypdZ3rBM/ekZ1nYaO5M7rt2MqC1DXlsYpIiS+b0scQ3s8fqHer9RWingfK7Aa3mTgZ9q0e4XovfIKdxdJJ6c/AnuaOQ7+PsXVbUG3uKLWdWhTp8LPNlVwuPkjHU8LgZ3DD3g+gOwd/aoJGEFWcYpHg69eVaW6QJJowskIk00kAIQhACEIQAhCSAeVVHI6J7XsJa5pyCOSoTQG/6fv0VzYKapIZOBgE7gVOz2tzeLSuSMe6N4exxDhwIXSdH69ha2OhvDduLg2Uek37R3e7sUE4Nc4nqNN1SFTFG5eH2P7lM9C4E+asGSmcOS6lLaKCtibNTTsfC/0XtOQf8AXu4qLqNLE+gWu9hUamXc7VPoc7MThyV2OPetrn0xMzfsFYTrLKz+TKy5ZNads4sjGsVzYWcLbMPUPuVQoJSQ0RuLnHAAGST2BQNFtTgmiLdCXbgMk8AOa3OppPuKtL7a7dfriwGtwd9LAd7Yfynbi7sGB2qVo6Wj6OYG3G5sjn1Q9u1RUD8ObR9k0o+l9FvLie7Rqirkq55aieR0s8ri973nJc4nJJKjeZ8uw569SFF4XrfQNslG2Va2wn1gTYcvnJXtHejKo6wJdY1Z2GPOCvKoklZDG+WR4ZEwZc53ABWaqugpIjLNIGMHvJ7AOZWl3i9y3SQNGY6Zhy2PPE9p7T9Slp0N3XoV17qsbeOFzl3fcV5u8l1n83abTMP4OMn4nvP+ijUkFdySSwjx9SpKpJzm8tgUJJrJoCEIQAhCEAIQhAGEIQgBCE0AsIQkgBMIQgJ6xasuNhkzDKXRO3OjdvDh3g7j4rolq11abo0NmkkoKg82efGT+STkeBPsXHUKOVNSLSz1e4tfRTyu5noSGSrnwaSuoqkHgOvEbj+bJslZ8VDfnjJtYc36XWxAe/aXnmku9dQ48nq5owPVD93u4LZ7V0n3m2kdZT2qtaOVXQxu+IAPxUMqMuxl5T8paT/mQa8Of2O2wU0UDTJdqq30MQ4jrRK/wa3d8VHXfpAobNG6LS1vca0jBudWwbTP7tnBp7z8Vo8PTYxzcVmjbE483U3Wwn9ZwV9vS5p6YYn0fIzvirgfrjUToT7eZLPyhpTWKb2/HJr9RLWVE8k875JZpHFz3vJLnE8yVb2pRyKnp+kfSkoyLDXsPZ17D+xRVTr2yHPUWao/PnaPqat1CX9pXu9o9eJ9fsY3WS9hR1knYVg1Gt2vz1FrhjPa+Qu+rCianUlfUE4fHEDyiYB8eK3VKRDPUqUejbNikqTC3alcGN7XHCiavUYYC2nG276btw93Na9LK+Z21I9z3Hm45KpUkaSXU4aupVZ8oci7PUy1UhkmkL39/JWkIUpXttvLBJCaGARhCEAIQhAACOCaSA//2Q==";
 
+/** Key plans the owner can sell. days = 0 means it never ends. */
+const PLANS = { "1m": { name: "১ মাস", days: 30 }, "3m": { name: "৩ মাস", days: 90 }, "6m": { name: "৬ মাস", days: 180 }, "1y": { name: "১ বছর", days: 365 }, "life": { name: "লাইফটাইম", days: 0 }, "trial": { name: "ট্রায়াল", days: 3 } };
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -92,6 +94,7 @@ async function db(env) {
     ]);
     // Older databases: add the "many devices" column if it is missing.
     try { await env.DB.prepare("ALTER TABLE keys ADD COLUMN multi INTEGER DEFAULT 0").run(); } catch (_) {}
+    try { await env.DB.prepare("ALTER TABLE keys ADD COLUMN plan TEXT").run(); } catch (_) {}
     schemaReady = true;
   }
   return env.DB;
@@ -472,6 +475,44 @@ async function tmdbInfo(env, type, id) {
   return info;
 }
 
+/** IMDb id (tt…) → the same info as tmdbInfo. OMDb uses IMDb ids too, so an OMDb id works here. */
+async function imdbInfo(env, imdb) {
+  imdb = String(imdb || "").toLowerCase().match(/tt\d{5,10}/)?.[0];
+  if (!imdb) return null;
+  const tk = (env.TMDB_KEY || "").trim();
+  if (tk) {
+    try {
+      const v4 = tk.length > 60;
+      const r = await fetch(`https://api.themoviedb.org/3/find/${imdb}?external_source=imdb_id${v4 ? "" : "&api_key=" + encodeURIComponent(tk)}`,
+        { headers: v4 ? { Authorization: "Bearer " + tk, Accept: "application/json" } : { Accept: "application/json" } });
+      if (r.ok) {
+        const d = await r.json();
+        const m = (d.movie_results || [])[0], t = (d.tv_results || [])[0];
+        if (m || t) { const info = await tmdbInfo(env, t && !m ? "tv" : "movie", (m || t).id); if (info) return { ...info, imdb }; }
+      }
+    } catch (_) {}
+  }
+  const cache = caches.default;
+  const ck = new Request(`https://cache.cinedor/imdb/${imdb}`);
+  const hit = await cache.match(ck);
+  if (hit) return hit.json();
+  const q = `SELECT ?l ?o ?d ?tm ?tt WHERE { ?i wdt:P345 "${imdb}". OPTIONAL{?i rdfs:label ?l FILTER(lang(?l)="en")} OPTIONAL{?i wdt:P1476 ?o} OPTIONAL{?i wdt:P577 ?d} OPTIONAL{?i wdt:P4947 ?tm} OPTIONAL{?i wdt:P4983 ?tt} } LIMIT 5`;
+  try {
+    const r = await fetch("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(q),
+      { headers: { Accept: "application/sparql-results+json", "User-Agent": "CinedorAPI/1.0" } });
+    if (!r.ok) return null;
+    const rows = (await r.json()).results?.bindings || [];
+    if (!rows.length) return null;
+    const tv = rows.some((x) => x.tt), tm = rows.find((x) => x.tm || x.tt);
+    const years = rows.map((x) => (x.d?.value || "").slice(0, 4)).filter(Boolean).sort();
+    const info = { imdb, tmdb: tm ? Number((tm.tt || tm.tm).value) : null, type: tv ? "tv" : "movie", title: rows[0].l?.value || rows[0].o?.value || "",
+      original: rows[0].o?.value || "", year: years[0] || "", overview: "", poster: "", seasons: [] };
+    if (!info.title) return null;
+    await cache.put(ck, new Response(JSON.stringify(info), { headers: { "Cache-Control": "public, max-age=86400" } }));
+    return info;
+  } catch (_) { return null; }
+}
+
 /** Best match for a TMDB title across all three servers (same name, same kind, closest year). */
 async function findByTitle(env, info) {
   const names = [...new Set([info.title, info.original].filter((t) => t && t.length >= 2))];
@@ -708,7 +749,7 @@ async function api(request, env, url, ctx) {
 
   if (path === "/v1/me") {
     const r = chk.row;
-    return json({ ok: true, key: { name: r.name, expires_at: r.expires_at ? new Date(r.expires_at).toISOString() : null, daily_limit: r.daily_limit, used_today: r.used_day === today() ? r.used_today + 1 : 1, total: r.total + 1 } });
+    return json({ ok: true, key: { name: r.name, plan: r.plan || null, days_left: r.expires_at ? Math.max(0, Math.ceil((r.expires_at - now()) / 86400000)) : null, expires_at: r.expires_at ? new Date(r.expires_at).toISOString() : null, daily_limit: r.daily_limit, used_today: r.used_day === today() ? r.used_today + 1 : 1, total: r.total + 1 } });
   }
   if (path === "/v1/home") {
     const [a, b, c] = await Promise.all([settled(S1.trending()), settled(S2.home(env)), settled(S3.home(env))]);
@@ -734,15 +775,17 @@ async function api(request, env, url, ctx) {
     // Both systems together: the site's own player (EMBED, from s3) and direct video links (s1, s2).
     return json({ ok: true, ...(await collectStreams(env, origin, key, p.get("source"), id, p.get("path") || "", p.get("title") || "", se, ep)) });
   }
-  if (path === "/v1/tmdb") {
-    const id = (p.get("id") || p.get("tmdb") || "").replace(/\D/g, "");
-    const type = p.get("type") === "tv" ? "tv" : "movie";
+  if (path === "/v1/tmdb" || path === "/v1/find" || path === "/v1/imdb") {
+    const raw = (p.get("imdb") || p.get("omdb") || p.get("id") || p.get("tmdb") || "").trim();
+    const isImdb = /tt\d{5,}/i.test(raw);
+    const id = isImdb ? raw.toLowerCase().match(/tt\d+/)[0] : raw.replace(/\D/g, "");
+    if (!id) return err(400, "BAD_ID", "Give a TMDB id (id=550&type=movie) or an IMDb/OMDb id (id=tt0137523).");
+    const info = isImdb ? await imdbInfo(env, id) : await tmdbInfo(env, p.get("type") === "tv" ? "tv" : "movie", id);
+    if (!info) return err(404, "NOT_FOUND", isImdb ? "This IMDb id was not found." : "This TMDB id was not found. Check the id and the type (movie / tv).");
+    const type = info.type;
     const se = Number(p.get("season") || (type === "tv" ? 1 : 0)), ep = Number(p.get("episode") || (type === "tv" ? 1 : 0));
-    if (!id) return err(400, "BAD_ID", "id= (TMDB id) is required, e.g. /v1/tmdb?id=550&type=movie");
-    const info = await tmdbInfo(env, type, id);
-    if (!info) return err(404, "TMDB_NOT_FOUND", "This TMDB id was not found. Check the id and the type (movie / tv).");
     const match = await findByTitle(env, info);
-    const embed = embedUrl(origin, type, id, se, ep, key);
+    const embed = isImdb ? `${origin}/embed/imdb/${id}${type === "tv" ? `/${se}/${ep}` : ""}?key=${encodeURIComponent(key)}` : embedUrl(origin, type, id, se, ep, key);
     const out = { ok: true, tmdb: info, match, embed, iframe: `<iframe src="${embed}" width="100%" height="100%" frameborder="0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>` };
     if (!match) return json({ ...out, streams: [], captions: [], note: "Not on our servers yet." });
     if (p.get("streams") === "0") return json(out);
@@ -801,17 +844,26 @@ async function panel(request, env, url) {
     const key = f.get("key");
     if (act === "create") {
       const count = Math.min(50, Math.max(1, Number(f.get("count") || 1)));
-      const days = Number(f.get("days") || 0);
+      const planId = PLANS[f.get("plan")] ? f.get("plan") : "custom";
+      const days = planId === "custom" ? Number(f.get("days") || 0) : PLANS[planId].days;
       const limit = Number(f.get("limit") || 0);
       const name = String(f.get("name") || "Key").slice(0, 60);
       const stmts = [];
       for (let i = 0; i < count; i++) {
-        stmts.push(d.prepare("INSERT INTO keys (key, name, note, created_at, expires_at, daily_limit, active, multi) VALUES (?, ?, ?, ?, ?, ?, 1, ?)")
-          .bind(randomKey(), count > 1 ? `${name} #${i + 1}` : name, String(f.get("note") || "").slice(0, 200), now(), days > 0 ? now() + days * 86400000 : null, limit, f.get("multi") === "1" ? 1 : 0));
+        stmts.push(d.prepare("INSERT INTO keys (key, name, note, created_at, expires_at, daily_limit, active, multi, plan) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)")
+          .bind(randomKey(), count > 1 ? `${name} #${i + 1}` : name, String(f.get("note") || "").slice(0, 200), now(), days > 0 ? now() + days * 86400000 : null, limit, f.get("multi") === "1" ? 1 : 0,
+            planId === "custom" ? (days > 0 ? days + " দিন" : "লাইফটাইম") : PLANS[planId].name));
       }
       await d.batch(stmts);
     } else if (act === "off") await d.prepare("UPDATE keys SET active = 0 WHERE key = ?").bind(key).run();
     else if (act === "on") await d.prepare("UPDATE keys SET active = 1 WHERE key = ?").bind(key).run();
+    else if (act === "extend") {
+      const add = Number(f.get("add") || 0);
+      const row = await d.prepare("SELECT expires_at FROM keys WHERE key = ?").bind(key).first();
+      if (row && add > 0) await d.prepare("UPDATE keys SET expires_at = ?, active = 1, plan = ? WHERE key = ?")
+        .bind(Math.max(now(), row.expires_at || now()) + add * 86400000, String(f.get("plan") || "").slice(0, 30) || null, key).run();
+      else if (row && f.get("add") === "life") await d.prepare("UPDATE keys SET expires_at = NULL, active = 1, plan = ? WHERE key = ?").bind(PLANS.life.name, key).run();
+    }
     else if (act === "unbind") await d.prepare("UPDATE keys SET device = NULL WHERE key = ?").bind(key).run();
     else if (act === "delete") await d.batch([d.prepare("DELETE FROM keys WHERE key = ?").bind(key), d.prepare("DELETE FROM usage WHERE key = ?").bind(key)]);
     return new Response(null, { status: 303, headers: { Location: "/panel" } });
@@ -826,14 +878,17 @@ async function panel(request, env, url) {
     const expired = k.expires_at && now() > k.expires_at;
     const state = !k.active ? `<span class="pill off">OFF</span>` : expired ? `<span class="pill off">EXPIRED</span>` : k.multi ? `<span class="pill on">APP KEY</span>` : k.device ? `<span class="pill on">IN USE</span>` : `<span class="pill new">NEW</span>`;
     const btn = (a, label, cls = "") => `<form method="post" style="display:inline"><input type="hidden" name="action" value="${a}"><input type="hidden" name="key" value="${esc(k.key)}"><button class="mini ${cls}" ${a === "delete" ? `onclick="return confirm('Delete this key?')"` : ""}>${label}</button></form>`;
-    return `<tr>
-      <td><b>${esc(k.name)}</b><div class="mono copy" onclick="navigator.clipboard.writeText('${esc(k.key)}');this.classList.add('ok')">${esc(k.key)}</div>${k.note ? `<div class="muted">${esc(k.note)}</div>` : ""}</td>
-      <td>${state}</td>
-      <td>${k.used_day === day ? k.used_today : 0}${k.daily_limit ? " / " + k.daily_limit : ""}<div class="muted">total ${k.total}</div></td>
-      <td class="muted">${k.device ? esc(k.device.slice(0, 18)) : "—"}<br>${fmt(k.last_used_at)}</td>
-      <td class="muted">${k.expires_at ? fmt(k.expires_at) : "never"}</td>
-      <td class="actions">${k.active ? btn("off", "Turn off") : btn("on", "Turn on")}${k.device ? btn("unbind", "Free device") : ""}${btn("delete", "Delete", "danger")}</td>
-    </tr>`;
+    const left = k.expires_at ? Math.ceil((k.expires_at - now()) / 86400000) : null;
+    const ext = (add, label, plan) => `<form method="post" style="display:inline"><input type="hidden" name="action" value="extend"><input type="hidden" name="key" value="${esc(k.key)}"><input type="hidden" name="add" value="${add}"><input type="hidden" name="plan" value="${plan}"><button class="mini">${label}</button></form>`;
+    return `<div class="endpoint">
+      <div class="head" style="justify-content:space-between"><b style="font-size:17px">${esc(k.name)}</b><span>${k.plan ? `<span class="pill new">${esc(k.plan)}</span> ` : ""}${state}</span></div>
+      <div class="mono copy" style="margin:6px 0" onclick="navigator.clipboard.writeText('${esc(k.key)}');this.classList.add('ok')">${esc(k.key)}</div>
+      ${k.note ? `<div class="muted">${esc(k.note)}</div>` : ""}
+      <div class="muted" style="margin:4px 0 8px">মেয়াদ: <b style="color:${left !== null && left <= 3 ? "var(--bad)" : "var(--g1)"}">${left === null ? "কখনো শেষ হবে না" : left > 0 ? left + " দিন বাকি (" + fmt(k.expires_at).slice(0, 10) + ")" : "শেষ হয়ে গেছে"}</b>
+        · আজ ${k.used_day === day ? k.used_today : 0}${k.daily_limit ? "/" + k.daily_limit : ""} · মোট ${k.total}${k.device ? " · ডিভাইস " + esc(k.device.slice(0, 14)) : ""}</div>
+      <div>${ext(30, "+১ মাস", PLANS["1m"].name)}${ext(90, "+৩ মাস", PLANS["3m"].name)}${ext(365, "+১ বছর", PLANS["1y"].name)}${ext("life", "লাইফটাইম", "")}</div>
+      <div style="margin-top:4px">${k.active ? btn("off", "বন্ধ করুন") : btn("on", "চালু করুন")}${k.device ? btn("unbind", "ডিভাইস মুক্ত") : ""}${btn("delete", "মুছুন", "danger")}</div>
+    </div>`;
   }).join("");
   const body = `
   <div class="top"><h1>Cinedor API · Panel</h1><a class="ghost" href="/panel/logout">Log out</a></div>
@@ -851,19 +906,21 @@ async function panel(request, env, url) {
       <p class="muted">Recent problems: ${st.incidents.slice(0, 5).map((i) => esc(i.name) + " " + fmt(Date.parse(i.started_at)) + (i.ended_at ? " (fixed)" : " (now)")).join(" · ") || "none"} · <a href="/status">Status page</a></p></div>`;
     } catch (e) { return ""; }
   })()}
-  <div class="card"><h2>Make keys</h2>
+  <div class="card"><div class="slabel">New key</div><h2>Key বানান</h2>
     <form method="post" class="form"><input type="hidden" name="action" value="create">
-      <label>Name<input name="name" placeholder="e.g. My TV app" required></label>
-      <label>How many<input name="count" type="number" min="1" max="50" value="1"></label>
-      <label>Valid for (days, 0 = forever)<input name="days" type="number" min="0" value="30"></label>
-      <label>Requests per day (0 = no limit)<input name="limit" type="number" min="0" value="5000"></label>
-      <label class="wide">Note<input name="note" placeholder="Who it is for (optional)"></label>
-      <label>App key<select name="multi"><option value="0">One device</option><option value="1">Many devices (my own app)</option></select></label>
-      <button class="primary">Make keys</button>
+      <label class="wide">নাম<input name="name" placeholder="যেমন: Rahim — ওয়েবসাইট" required></label>
+      <label>কয়টা<input name="count" type="number" min="1" max="50" value="1"></label>
+      <label>প্ল্যান<select name="plan" onchange="this.form.days.parentElement.style.display=this.value==='custom'?'':'none'">
+        <option value="1m">১ মাস</option><option value="3m">৩ মাস</option><option value="6m">৬ মাস</option><option value="1y">১ বছর</option><option value="life">লাইফটাইম</option><option value="trial">ট্রায়াল (৩ দিন)</option><option value="custom">নিজে দিন লিখব</option></select></label>
+      <label style="display:none">কত দিন<input name="days" type="number" min="0" value="30"></label>
+      <label>দিনে কত request (0 = সীমাহীন)<input name="limit" type="number" min="0" value="5000"></label>
+      <label>ডিভাইস<select name="multi"><option value="0">এক ডিভাইস</option><option value="1">সব ডিভাইস (App key / ওয়েবসাইট)</option></select></label>
+      <label class="wide">নোট<input name="note" placeholder="কার জন্য, ফোন নম্বর ইত্যাদি (ইচ্ছামতো)"></label>
+      <button class="primary">Key বানান</button>
     </form>
-    <p class="muted">Each key works on ONE device: the first device that uses it owns it. Use “Free device” to move a key to a new phone. An <b>App key</b> (many devices) is for your own app: every phone with the app can use it.</p>
+    <p class="muted">এক ডিভাইস key: যে ফোনে প্রথম চলে সেটার হয়ে যায়; ফোন বদলালে "ডিভাইস মুক্ত" চাপুন। ওয়েবসাইটের iframe-এর জন্য "সব ডিভাইস" বেছে নিন। মেয়াদ শেষ হলে key নিজে থেকে বন্ধ হয়; "+১ মাস" চাপলে আবার চালু।</p>
   </div>
-  <div class="card"><h2>Keys</h2><div class="scroll"><table><tr><th>Key</th><th>State</th><th>Today</th><th>Device · last use</th><th>Expires</th><th></th></tr>${rows || `<tr><td colspan="6" class="muted">No keys yet.</td></tr>`}</table></div></div>
+  <div class="card"><div class="slabel">Keys</div><h2>সব Key (${keys.length})</h2>${rows || `<p class="muted">এখনো কোনো key নেই।</p>`}</div>
   <div class="card"><h2>Test a video</h2><p class="muted">Open the test player with any key: search a title, see every link and play it.</p><a class="primary" href="/player">Open test player</a></div>`;
   return html(page("Panel", body, "/panel"));
 }
@@ -956,6 +1013,7 @@ details{border:1px solid var(--line);border-radius:16px;padding:13px 16px;margin
 .results{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}.res{cursor:pointer}.res img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:14px;background:#e6efea;box-shadow:var(--shadow)}.res b{display:block;font-size:14px;margin-top:6px;line-height:1.3}
 .links{display:flex;flex-wrap:wrap;gap:8px}video{width:100%;border-radius:18px;background:#000;margin-top:12px}
 .src{font-size:10px;font-weight:800;border-radius:5px;padding:1px 6px;margin-right:4px;font-family:Inter,sans-serif}.s1{background:#dcfce7;color:#15803d}.s2{background:#e0f2fe;color:#0369a1}.s3{background:#fbf3e2;color:#a16207}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 6px}.top h1{font-size:24px;margin:0}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media(max-width:700px){.grid4{grid-template-columns:1fr 1fr}}
 footer{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;text-align:center}
 `;
 
@@ -1080,17 +1138,20 @@ for link in s["streams"]:
   </section>
 
   <section id="embed" class="card">
-    <div class="slabel">TMDB embed</div><h2>TMDB ID দিয়ে iframe</h2>
+    <div class="slabel">Cinedor Player</div><h2>TMDB / IMDb ID দিয়ে iframe</h2>
     <p>শুধু TMDB ID বসালেই প্লেয়ার তৈরি। Cinedor নিজে নাম খুঁজে সবচেয়ে ভালো সার্ভারের ভিডিও চালায়। না চললে নিজে থেকে পরের সার্ভারে যায়।</p>
     <table>
       <tr><th>কী</th><th>লিংক</th></tr>
       <tr><td>Movie</td><td><code>/embed/movie/{tmdb_id}?key=…</code></td></tr>
       <tr><td>TV / Series</td><td><code>/embed/tv/{tmdb_id}/{season}/{episode}?key=…</code></td></tr>
+      <tr><td>IMDb / OMDb</td><td><code>/embed/imdb/{tt_id}?key=…</code> · সিরিজ: <code>/embed/imdb/{tt_id}/{season}/{episode}?key=…</code></td></tr>
+      <tr><td>খোঁজার ফলাফল</td><td><code>/embed/watch?source=…&id=…&path=…&title=…&key=…</code></td></tr>
+      <tr><td>যেকোনো ভিডিও লিংক</td><td><code>/embed/url?u={m3u8 বা mp4 লিংক}</code></td></tr>
     </table>
     ${codebox(`<iframe src="${origin}/embed/movie/550?key=cdk_your_key"\n  width="100%" height="100%" frameborder="0"\n  allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>`)}
     <p class="muted">💡 ভেতরে Server 1/2/3 আর quality বদলানোর বোতাম আছে। সিরিজে "পরের" বোতাম আছে, আর পর্ব শেষ হলে পরের পর্ব নিজে থেকে চালু হয়।</p>
     <p class="muted">💡 ওয়েবসাইটে অনেকে দেখবে, তাই iframe-এ <b>App key</b> (সব ডিভাইসে চলে) ব্যবহার করুন। সাধারণ key শুধু প্রথম যে দেখে তার ডিভাইসে চলবে।</p>
-    <a class="btn ghost" href="/player#tmdbCard">▶ iframe বানান ও টেস্ট করুন</a>
+    <a class="btn ghost" href="/player">▶ iframe বানান ও টেস্ট করুন</a>
   </section>
 
   <section id="endpoints" class="card">
@@ -1103,7 +1164,7 @@ for link in s["streams"]:
     ${ep({ id: "e-search", path: "/v1/search", example: "/v1/search?q=dark", params: [["q", "যা খুঁজবেন (২+ অক্ষর)"]], bn: "সব সার্ভারে একসাথে খোঁজা। প্রতিটায় <code>source</code>, <code>id</code>, <code>path</code>, পোস্টার, সাল, ধরন।" })}
     ${ep({ id: "e-detail", path: "/v1/detail", example: "/v1/detail?source=s1&id=&path=", params: [["source", "s1 / s2 / s3"], ["id", "খোঁজার ফলাফলের id"], ["path", "দরকারে (খোঁজায় থাকে)"]], bn: "গল্প, সিজন ও পর্ব, অভিনেতা।" })}
     ${ep({ id: "e-streams", path: "/v1/streams", example: "/v1/streams?source=s1&id=&title=Dark&season=1&episode=1", params: [["source, id, path", "খোঁজা থেকে"], ["title", "দিলে অন্য সার্ভারের লিংকও আসে"], ["season, episode", "সিরিজের জন্য"]], bn: "চালানোর সব লিংক: quality, format, ভাষা, আর প্লেয়ারে দেওয়ার মতো <code>play</code> লিংক। সাবটাইটেল <code>captions</code>-এ।" })}
-    ${ep({ id: "e-tmdb", path: "/v1/tmdb", example: "/v1/tmdb?id=550&type=movie", params: [["id", "TMDB id"], ["type", "movie / tv"], ["season, episode", "tv হলে"], ["streams=0", "শুধু মিল আর iframe, লিংক ছাড়া"]], bn: "TMDB ID দিয়ে খোঁজা। নাম মিলিয়ে সব সার্ভারে খুঁজে দেয় — সাথে <code>embed</code> লিংক, তৈরি <code>iframe</code> কোড আর সব <code>play</code> লিংক।" })}
+    ${ep({ id: "e-tmdb", path: "/v1/find", example: "/v1/find?id=tt0137523", params: [["id", "TMDB id (550) বা IMDb/OMDb id (tt0137523)"], ["type", "movie / tv (TMDB id হলে)"], ["season, episode", "tv হলে"], ["streams=0", "শুধু মিল আর iframe, লিংক ছাড়া"]], bn: "TMDB ID দিয়ে খোঁজা। নাম মিলিয়ে সব সার্ভারে খুঁজে দেয় — সাথে <code>embed</code> লিংক, তৈরি <code>iframe</code> কোড আর সব <code>play</code> লিংক।" })}
     ${ep({ id: "e-tv", path: "/v1/tv", example: "/v1/tv?q=sports", params: [["q", "নাম দিয়ে ছাঁকা (ইচ্ছামতো)"]], bn: "Live TV-এর সব চ্যানেল, ব্যাকআপ লিংক আর <code>play</code> লিংকসহ।" })}
     ${ep({ id: "e-check", path: "/v1/check", example: "/v1/check?url=https%3A%2F%2Fexample.com%2Fv.m3u8", params: [["url", "যে ভিডিও লিংক চেক করবেন"], ["referer", "দরকারে"]], bn: "একটা ভিডিও লিংক এখন চলছে কিনা।" })}
   </section>
@@ -1151,108 +1212,140 @@ for link in s["streams"]:
 }
 
 function playerPage() {
-  return page("Test player", `
-  <div class="hero" style="padding:28px 0 4px"><img class="herologo" src="/logo.jpg" alt="" style="width:64px;height:64px"><h1 style="font-size:28px;margin-top:14px"><span class="g">টেস্ট প্লেয়ার</span></h1><p class="lead">key দিয়ে খুঁজে, সব লিংক দেখে চালিয়ে দেখুন।</p></div>
-  <div class="card"><div class="form">
-    <label class="wide">API key<input id="k" placeholder="cdk_..."></label>
-    <label>খুঁজুন<input id="q" placeholder="নাম" onkeydown="if(event.key==='Enter')go()"></label>
-    <button class="primary" onclick="go()">Search</button></div>
-    <p id="msg" class="muted"></p></div>
-  <div class="card" id="tmdbCard"><div class="slabel">TMDB → iframe</div><h2>TMDB ID দিয়ে চালান</h2>
-    <p class="muted">TMDB ID দিন, সাথে সাথে iframe কোড তৈরি হবে আর নিচে ভিডিও চলবে।</p>
-    <div class="form"><label>ধরন<select id="tt" onchange="tm()"><option value="movie">Movie</option><option value="tv">TV / Series</option></select></label>
-      <label>TMDB ID<input id="ti" inputmode="numeric" placeholder="550" oninput="tm()"></label>
-      <label class="tvx">Season<input id="ts" type="number" min="1" value="1" oninput="tm()"></label><label class="tvx">Episode<input id="te" type="number" min="1" value="1" oninput="tm()"></label></div>
-    <div class="codebox"><button class="cp" type="button" onclick="navigator.clipboard.writeText($('tcode').textContent);this.textContent='Copied ✓'">Copy</button><pre id="tcode">TMDB ID দিন…</pre></div>
-    <button class="primary" type="button" onclick="tplay()">▶ এখানে চালান</button>
-    <div id="tprev"></div></div>
+  return page("Cinedor Player", `
+  <div class="hero" style="padding:24px 0 2px"><div class="eyebrow"><span class="chip">Player</span><span class="dotg"></span>সব কিছু এক প্লেয়ারে</div>
+    <h1 style="font-size:32px">Cinedor <span class="g">Player</span></h1>
+    <p class="lead">নাম, TMDB ID, IMDb / OMDb ID বা যেকোনো ভিডিও লিংক দিন। সাথে সাথে চলবে, আর iframe কোডও পাবেন।</p></div>
+  <div class="card">
+    <label>API key<input id="k" placeholder="cdk_..." autocomplete="off"></label>
+    <div class="form" style="margin-top:12px;grid-template-columns:1fr auto">
+      <label>কী চালাবেন?<input id="q" placeholder="নাম · 550 · tt0137523 · https://…m3u8" onkeydown="if(event.key==='Enter')go()" oninput="hint()"></label>
+      <button class="primary" type="button" onclick="go()">▶ চালান</button></div>
+    <div class="form" id="opts" style="margin-top:10px;display:none">
+      <label>ধরন<select id="tt" onchange="hint()"><option value="movie">Movie</option><option value="tv">Series</option></select></label>
+      <label class="tvx">Season<input id="ts" type="number" min="1" value="1"></label><label class="tvx">Episode<input id="te" type="number" min="1" value="1"></label></div>
+    <p id="hint" class="muted">উদাহরণ: <code>Dark</code> · TMDB <code>550</code> · IMDb <code>tt0137523</code> · লিংক <code>https://…/video.m3u8</code></p>
+  </div>
   <div class="card" id="resCard" style="display:none"><h2>ফলাফল</h2><div class="results" id="res"></div></div>
-  <div class="card" id="detCard" style="display:none"><h2 id="dt"></h2><p id="ds" class="muted"></p>
-    <div id="eps" class="links"></div><h3>লিংক</h3><div class="links" id="links"></div><video id="v" controls playsinline></video></div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+  <div class="card" id="pCard" style="display:none;padding:14px">
+    <div id="pbox" style="position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000"></div>
+    <div class="codebox" style="margin-top:12px"><button class="cp" type="button" onclick="navigator.clipboard.writeText(document.getElementById('code').textContent);this.textContent='Copied ✓'">Copy</button><pre id="code"></pre></div>
+    <p class="muted">এই iframe কোড আপনার ওয়েবসাইটে বসালেই একই প্লেয়ার চলবে। সবার জন্য হলে <b>App key</b> দিন।</p>
+  </div>
   <script>
   const $=(i)=>document.getElementById(i);
   let dev="";try{dev=localStorage.getItem("cdapi_dev")||"";if(!dev){dev="web-"+Math.random().toString(36).slice(2,12);localStorage.setItem("cdapi_dev",dev)}$("k").value=localStorage.getItem("cdapi_key")||""}catch(e){dev="web-"+Math.random().toString(36).slice(2,12)}
-  async function call(p){try{localStorage.setItem("cdapi_key",$("k").value.trim())}catch(e){};const r=await fetch(p,{headers:{"X-API-Key":$("k").value.trim(),"X-Device-Id":dev}});const j=await r.json();if(!j.ok)throw new Error(j.error?j.error.code+": "+j.error.message:"Error");return j}
+  const kind=(v)=>/^https?:\\/\\//i.test(v)?"url":/^tt\\d{5,}$/i.test(v)?"imdb":/^\\d+$/.test(v)?"tmdb":"name";
+  function hint(){const v=$("q").value.trim(),k=kind(v);$("opts").style.display=k==="tmdb"||k==="imdb"?"":"none";
+    document.querySelectorAll(".tvx").forEach(e=>e.style.display=(k==="tmdb"&&$("tt").value==="tv")||k==="imdb"?"":"none");
+    $("hint").textContent=!v?"":k==="url"?"ভিডিও লিংক — সরাসরি চলবে":k==="imdb"?"IMDb / OMDb ID — সিরিজ হলে Season/Episode দিন":k==="tmdb"?"TMDB ID — Movie না Series বেছে নিন":"নাম দিয়ে খোঁজা হবে"}
   function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-  async function go(){$("msg").textContent="খোঁজা হচ্ছে…";try{const j=await call("/v1/search?q="+encodeURIComponent($("q").value));$("msg").textContent=j.results.length+"টা পাওয়া গেছে";$("resCard").style.display="";
-    $("res").innerHTML=j.results.map((r,i)=>'<div class="res" data-i="'+i+'"><img src="'+esc(r.poster)+'" loading="lazy"><b>'+esc(r.title)+'</b><span class="muted"><span class="src '+r.source+'">'+r.source+'</span>'+r.also.map(a=>'<span class="src '+a.source+'">'+a.source+'</span>').join("")+' '+r.type+'</span></div>').join("");
-    [...document.querySelectorAll(".res")].forEach(el=>el.onclick=()=>open(j.results[el.dataset.i]))}catch(e){$("msg").textContent=e.message}}
-  let cur=null;
-  async function open(r){cur=r;$("detCard").style.display="";$("dt").textContent=r.title;$("ds").textContent="লোড হচ্ছে…";$("links").innerHTML="";$("eps").innerHTML="";$("detCard").scrollIntoView({behavior:"smooth"});
-    try{const d=await call("/v1/detail?source="+r.source+"&id="+encodeURIComponent(r.id)+"&path="+encodeURIComponent(r.path||""));$("ds").textContent=d.synopsis||"";
-      if(d.seasons&&d.seasons.length&&d.seasons[0].episodes.length){$("eps").innerHTML=d.seasons.map(s=>s.episodes.map(e=>'<button class="mini" onclick="links('+s.season+','+e+',this)">S'+s.season+' E'+e+'</button>').join("")).join("")}else links(0,0)}catch(e){$("ds").textContent=e.message}}
-  async function links(se,ep,btn){document.querySelectorAll("#eps .mini").forEach(b=>b.classList.remove("on"));if(btn)btn.classList.add("on");$("links").textContent="লিংক আনা হচ্ছে…";try{const j=await call("/v1/streams?source="+cur.source+"&id="+encodeURIComponent(cur.id)+"&path="+encodeURIComponent(cur.path||"")+"&title="+encodeURIComponent(cur.title)+"&season="+se+"&episode="+ep);
-    if(!j.streams.length){$("links").textContent=(j.note||"কোনো লিংক পাওয়া যায়নি।");return}
-    $("links").innerHTML=j.streams.map((s,i)=>'<button class="mini" data-i="'+i+'"><span class="src '+s.source+'">'+s.source+'</span>'+esc(s.quality)+' · '+s.format+(s.audio?' · '+esc(s.audio):'')+'</button>').join("");
-    [...$("links").querySelectorAll("button")].forEach(b=>b.onclick=()=>{$("links").querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");play(j.streams[b.dataset.i].play,j.streams[b.dataset.i].format)})}catch(e){$("links").textContent=e.message}}
-  function turl(){const t=$("tt").value,id=($("ti").value||"").replace(/\\D/g,"");if(!id)return "";return location.origin+"/embed/"+(t==="tv"?"tv/"+id+"/"+($("ts").value||1)+"/"+($("te").value||1):"movie/"+id)+"?key="+encodeURIComponent($("k").value.trim()||"cdk_your_key")}
-  function tm(){document.querySelectorAll(".tvx").forEach(e=>e.style.display=$("tt").value==="tv"?"":"none");const u=turl();$("tcode").textContent=u?'<iframe src="'+u+'" width="100%" height="100%" frameborder="0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>':"TMDB ID দিন…"}
-  function tplay(){const u=turl();if(!u){$("tcode").textContent="আগে TMDB ID দিন";return}try{localStorage.setItem("cdapi_key",$("k").value.trim())}catch(e){}$("tprev").innerHTML='<iframe src="'+esc(u)+'" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0;border-radius:18px;margin-top:14px;background:#000"></iframe>'}
-  tm();$("k").addEventListener("input",tm);
-  let hls=null;function play(u,f){const v=$("v");if(hls){hls.destroy();hls=null}
-    const old=document.getElementById("emb");if(old)old.remove();
-    if(f==="EMBED"){v.pause();v.style.display="none";const fr=document.createElement("iframe");fr.id="emb";fr.src=u;fr.allowFullscreen=true;fr.setAttribute("allow","autoplay; fullscreen; encrypted-media; picture-in-picture");fr.style.cssText="width:100%;aspect-ratio:16/9;border:0;border-radius:18px;margin-top:12px;background:#000";v.after(fr);return}
-    v.style.display="";
-    if(f==="HLS"&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(u);hls.attachMedia(v)}else v.src=u;v.play().catch(()=>{})}
+  function key(){const k=$("k").value.trim();try{localStorage.setItem("cdapi_key",k)}catch(e){}return k}
+  function show(path,needKey){const k=key();if(needKey&&!k){$("hint").textContent="আগে API key দিন (Panel থেকে পাওয়া cdk_… key)।";$("k").focus();return}
+    const u=location.origin+path+(path.includes("?")?"&":"?")+"key="+encodeURIComponent(k||"cdk_your_key");
+    $("pCard").style.display="";$("pbox").innerHTML='<iframe src="'+esc(u)+'" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>';
+    $("code").textContent='<iframe src="'+u+'" width="100%" height="100%" frameborder="0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+    $("pCard").scrollIntoView({behavior:"smooth",block:"start"})}
+  async function go(){const v=$("q").value.trim();if(!v){$("q").focus();return}const k=kind(v);$("resCard").style.display="none";
+    const se=$("ts").value||1,ep=$("te").value||1;
+    if(k==="url")return show("/embed/url?u="+encodeURIComponent(v),false);
+    if(k==="imdb")return show("/embed/imdb/"+v.toLowerCase()+"?season="+se+"&episode="+ep,true);
+    if(k==="tmdb")return show($("tt").value==="tv"?"/embed/tv/"+v+"/"+se+"/"+ep:"/embed/movie/"+v,true);
+    if(!key()){$("hint").textContent="আগে API key দিন (Panel থেকে পাওয়া cdk_… key)।";return}
+    $("hint").textContent="খোঁজা হচ্ছে…";
+    try{const r=await fetch("/v1/search?q="+encodeURIComponent(v),{headers:{"X-API-Key":key(),"X-Device-Id":dev}});const j=await r.json();if(!j.ok)throw new Error(j.error?j.error.message:"Error");
+      $("hint").textContent=j.results.length+"টা পাওয়া গেছে — যেটা চালাবেন সেটায় চাপুন";$("resCard").style.display="";
+      $("res").innerHTML=j.results.map((r,i)=>'<div class="res" data-i="'+i+'"><img src="'+esc(r.poster)+'" loading="lazy" alt=""><b>'+esc(r.title)+'</b><span class="muted">'+(r.year||"")+' · '+(r.type==="series"?"সিরিজ":"মুভি")+'</span></div>').join("");
+      [...document.querySelectorAll(".res")].forEach(el=>el.onclick=()=>{const r=j.results[el.dataset.i];show("/embed/watch?source="+r.source+"&id="+encodeURIComponent(r.id)+"&path="+encodeURIComponent(r.path||"")+"&title="+encodeURIComponent(r.title),true)})}
+    catch(e){$("hint").textContent=e.message}}
+  hint();
   </script>`, "/player");
 }
 
-/** /embed/movie/:tmdb and /embed/tv/:tmdb/:season/:episode — a full-size player meant for an <iframe>. */
-function embedPage(type, id, se, ep) {
-  const cfg = JSON.stringify({ type, id, se, ep });
+/**
+ * The Cinedor Player (meant for an <iframe>). One player for everything:
+ *   /embed/movie/:tmdb · /embed/tv/:tmdb/:s/:e · /embed/imdb/:tt[/:s/:e]
+ *   /embed/watch?source=s1&id=…&path=…&title=…   (a search result)
+ *   /embed/url?u=https://…m3u8                    (any video link)
+ * Add ?key=cdk_… to every link.
+ */
+function embedPage(cfg) {
+  const C = JSON.stringify(cfg).replace(/</g, "\\u003c");
   return `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Cinedor Player</title><link rel="icon" href="/logo.jpg">
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;color:#f3f6ff;font:14px/1.5 Inter,system-ui,-apple-system,"Hind Siliguri","Noto Sans Bengali",Roboto,sans-serif;overflow:hidden}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;color:#f2f7f4;font:14px/1.5 "Hind Siliguri","Noto Sans Bengali",Inter,system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
 #stage{position:fixed;inset:0;background:#000}video,iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
-#cover{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(500px 300px at 30% 20%,rgba(19,135,95,.35),transparent 70%),radial-gradient(500px 300px at 75% 80%,rgba(185,138,46,.25),transparent 70%),#04050c;background-size:cover;background-position:center;z-index:3}
-#cover .box{text-align:center;padding:22px 26px;border-radius:24px;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 20px 60px rgba(0,0,0,.5);max-width:86%}
-#cover img{width:54px;height:54px;border-radius:15px;box-shadow:0 0 30px rgba(19,135,95,.6)}#cover b{display:block;font-size:17px;margin:10px 0 2px}#msg{color:#b9c1d9;font-size:13px}
+#cover{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(520px 320px at 30% 20%,rgba(19,135,95,.4),transparent 70%),radial-gradient(520px 320px at 75% 85%,rgba(185,138,46,.28),transparent 70%),#06110d;background-size:cover;background-position:center;z-index:3}
+#cover .box{text-align:center;padding:22px 26px;border-radius:22px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);max-width:86%}
+#cover img{width:58px;height:58px;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.15),0 0 30px rgba(19,135,95,.6)}#cover b{display:block;font-size:18px;margin:10px 0 2px}#msg{color:#c9d8d0;font-size:14px}
 .spin{width:26px;height:26px;margin:12px auto 0;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#22c55e;animation:r .8s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
-#bar{position:absolute;left:10px;right:10px;top:10px;z-index:5;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 8px;border-radius:18px;background:linear-gradient(160deg,rgba(20,22,40,.55),rgba(10,12,24,.35));border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:opacity .3s;opacity:0;pointer-events:none}
-body.ui #bar{opacity:1;pointer-events:auto}#bar .t{font-weight:800;margin:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
-#bar button,#bar select{font:inherit;font-size:12px;font-weight:700;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 11px;cursor:pointer}
-#bar button.on{background:linear-gradient(135deg,#0d6e50,#13875f);border-color:transparent}#bar select option{color:#000}.sp{flex:1}
+#bar{position:absolute;left:10px;right:10px;top:10px;z-index:5;display:none;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 8px;border-radius:18px;background:rgba(6,17,13,.6);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:opacity .3s;opacity:0;pointer-events:none}
+body.ready #bar{display:flex}body.ready.ui #bar{opacity:1;pointer-events:auto}
+#bar .t{font-weight:700;margin:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38%}
+#bar button,#bar select{font:inherit;font-size:12.5px;font-weight:700;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 11px;cursor:pointer}
+#bar button.on{background:linear-gradient(135deg,#0d6e50,#13875f);border-color:transparent}#bar select option{color:#000}.sp{flex:1}#bar select:empty{display:none}
 </style></head><body class="ui"><div id="stage"><video id="v" controls playsinline></video>
-<div id="cover"><div class="box"><img src="/logo.jpg" alt=""><b id="ct">Cinedor</b><div id="msg">ভিডিও খোঁজা হচ্ছে…</div><div class="spin" id="spin"></div></div></div>
-<div id="bar"><span class="t" id="bt">Cinedor</span><span id="srv"></span><select id="ql" aria-label="Quality"></select><span class="sp"></span><span id="epn"></span></div></div>
+<div id="cover"><div class="box"><img src="/logo.jpg" alt=""><b id="ct">Cinedor Player</b><div id="msg">ভিডিও খোঁজা হচ্ছে…</div><div class="spin" id="spin"></div></div></div>
+<div id="bar"><span class="t" id="bt">Cinedor</span><span id="srv"></span><select id="ql" aria-label="Quality"></select><select id="epsel" aria-label="Episode"></select><span class="sp"></span><span id="epn"></span></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script>
-const C=${cfg},$=(i)=>document.getElementById(i),qs=new URLSearchParams(location.search);
-let key=qs.get("key")||"",dev="";try{key=key||localStorage.getItem("cdapi_key")||"";dev=localStorage.getItem("cdapi_dev")||"";if(!dev){dev="emb-"+Math.random().toString(36).slice(2,12);localStorage.setItem("cdapi_dev",dev)}}catch(e){dev="emb-"+Math.random().toString(36).slice(2,12)}
-const say=(t,stop)=>{$("msg").textContent=t;if(stop)$("spin").style.display="none"};
+const C=${C},$=(i)=>document.getElementById(i),qs=new URLSearchParams(location.search);
+let key=qs.get("key")||"",dev="";try{key=key||localStorage.getItem("cdapi_key")||"";dev=localStorage.getItem("cdapi_dev")||"";if(!dev){dev="web-"+Math.random().toString(36).slice(2,12);localStorage.setItem("cdapi_dev",dev)}}catch(e){dev="web-"+Math.random().toString(36).slice(2,12)}
+const say=(t,stop)=>{$("cover").style.display="";$("msg").textContent=t;$("spin").style.display=stop?"none":""};
+const ERR={NO_KEY:"এই প্লেয়ারে API key লাগবে (?key=cdk_…)।",BAD_KEY:"এই API key সঠিক না। Panel থেকে পাওয়া key দিন।",KEY_OFF:"এই key বন্ধ করা আছে।",KEY_EXPIRED:"এই key-এর মেয়াদ শেষ। নতুন প্ল্যান নিন।",KEY_IN_USE:"এই key অন্য ডিভাইসে ব্যবহার হচ্ছে। ওয়েবসাইটের জন্য App key দিন।",DAILY_LIMIT:"আজকের সীমা শেষ। কাল আবার চলবে।",NOT_FOUND:"এই ID খুঁজে পাওয়া যায়নি।",TMDB_NOT_FOUND:"এই TMDB ID খুঁজে পাওয়া যায়নি।"};
+async function call(p){const r=await fetch(p,{headers:{"X-API-Key":key,"X-Device-Id":dev}});const j=await r.json().catch(()=>({}));if(!j.ok){const e=new Error((j.error&&(ERR[j.error.code]||j.error.message))||"সমস্যা হয়েছে, আবার চেষ্টা করুন।");throw e}return j}
 const rank=(s)=>(s.format==="EMBED"?0:1000)+(parseInt(s.quality)||500)+(s.format==="HLS"?5:0);
-let hls=null,streams=[],groups={},cur="";
+let hls=null,groups={},cur="",cur_s=null,tried=new Set();
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function play(s){const v=$("v");if(hls){hls.destroy();hls=null}const old=$("emb");if(old)old.remove();$("cover").style.display="none";
   if(s.format==="EMBED"){v.pause();v.removeAttribute("src");v.style.display="none";const f=document.createElement("iframe");f.id="emb";f.src=s.play;f.allowFullscreen=true;f.setAttribute("allow","autoplay; fullscreen; encrypted-media; picture-in-picture");v.after(f);return}
-  v.style.display="";const t=v.currentTime||0;
-  if(s.format==="HLS"&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(s.play);hls.attachMedia(v);hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)next()})}else{v.src=s.play}
-  if(t)v.currentTime=t;v.play().catch(()=>{});v.onerror=()=>next()}
-function next(){const list=groups[cur]||[];const i=list.indexOf(cur_s);const n=list[i+1]||Object.values(groups).flat().find(x=>x!==cur_s&&!x.tried);if(n){n.tried=true;pick(n)}else{$("cover").style.display="";say("এই ভিডিও এখন চলছে না। একটু পরে আবার চেষ্টা করুন।",true)}}
-let cur_s=null;
-function pick(s){cur_s=s;s.tried=true;cur=s.source;[...$("srv").children].forEach(b=>b.classList.toggle("on",b.dataset.s===cur));
-  const list=groups[cur];$("ql").innerHTML=list.map((x,i)=>'<option value="'+i+'"'+(x===s?" selected":"")+'>'+esc(x.format==="EMBED"?"Player":x.quality)+(x.audio?" · "+esc(x.audio):"")+'</option>').join("");play(s)}
+  v.style.display="";const isH=s.format==="HLS"||/\\.m3u8(\\?|$)/i.test(s.play);
+  if(isH&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(s.play);hls.attachMedia(v);hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)next()})}else{v.src=s.play}
+  v.play().catch(()=>{});v.onerror=()=>next()}
+function next(){tried.add(cur_s);const n=Object.values(groups).flat().find(x=>!tried.has(x));if(n)pick(n);else say("এই ভিডিও এখন চলছে না। অন্য সার্ভার বা একটু পরে চেষ্টা করুন।",true)}
+function pick(s){cur_s=s;cur=s.source;[...$("srv").children].forEach(b=>b.classList.toggle("on",b.dataset.s===cur));
+  const list=groups[cur]||[s];$("ql").innerHTML=list.map((x,i)=>'<option value="'+i+'"'+(x===s?" selected":"")+'>'+esc(x.format==="EMBED"?"Player":x.quality)+(x.audio?" · "+esc(x.audio):"")+'</option>').join("");play(s)}
 $("ql").onchange=()=>pick(groups[cur][$("ql").value]);
+function load(streams,name){
+  tried=new Set();streams=(streams||[]).filter(s=>s.play).sort((a,b)=>rank(b)-rank(a));
+  if(!streams.length){say("এই ভিডিও এখনো Cinedor-এ আসেনি।",true);return false}
+  groups={};streams.forEach(s=>(groups[s.source||"link"]=groups[s.source||"link"]||[]).push(s));
+  const order=Object.keys(groups).sort((a,b)=>rank(groups[b][0])-rank(groups[a][0]));
+  $("srv").innerHTML=order.length>1||order[0]!=="link"?order.map((k,i)=>'<button data-s="'+k+'">Server '+(i+1)+'</button>').join(" "):"";
+  [...$("srv").children].forEach(b=>b.onclick=()=>pick(groups[b.dataset.s][0]));
+  document.body.classList.add("ready");pick(groups[order[0]][0]);poke();return true}
+function title(t){$("ct").textContent=t;$("bt").textContent=t;document.title=t+" · Cinedor"}
 let hide;const poke=()=>{document.body.classList.add("ui");clearTimeout(hide);hide=setTimeout(()=>document.body.classList.remove("ui"),3500)};
 ["mousemove","touchstart","keydown"].forEach(e=>addEventListener(e,poke,{passive:true}));
-function go(se,ep){location.href="/embed/tv/"+C.id+"/"+se+"/"+ep+location.search}
+function epButtons(se,ep,go){$("epn").innerHTML=(ep>1?'<button id="pv">◀ আগের</button> ':'')+'<button id="nx">পরের ▶</button>';if($("pv"))$("pv").onclick=()=>go(se,ep-1);$("nx").onclick=()=>go(se,ep+1);$("v").onended=()=>go(se,ep+1)}
+async function byId(){
+  const isImdb=C.mode==="imdb";
+  const q=(isImdb?"imdb="+C.id:"id="+C.id+"&type="+C.type)+"&season="+C.se+"&episode="+C.ep;
+  const j=await call("/v1/find?"+q);const tv=j.tmdb.type==="tv";
+  title(j.tmdb.title+(tv?" · S"+C.se+" E"+C.ep:""));
+  if(j.tmdb.poster)$("cover").style.backgroundImage="linear-gradient(rgba(6,17,13,.6),rgba(6,17,13,.85)),url("+j.tmdb.poster+")";
+  if(tv)epButtons(C.se,C.ep,(s,e)=>location.href=(isImdb?"/embed/imdb/"+C.id:"/embed/tv/"+C.id)+"/"+s+"/"+e+location.search);
+  if(!j.match){say("এই টাইটেল এখনো Cinedor-এ নেই।",true);return}
+  load(j.streams,j.tmdb.title)}
+async function bySource(){
+  title(C.title||"Cinedor");
+  const d=await call("/v1/detail?source="+encodeURIComponent(C.source)+"&id="+encodeURIComponent(C.id)+"&path="+encodeURIComponent(C.path||""));
+  if(d.item&&d.item.poster)$("cover").style.backgroundImage="linear-gradient(rgba(6,17,13,.6),rgba(6,17,13,.85)),url("+d.item.poster+")";
+  const eps=(d.seasons||[]).flatMap(s=>s.episodes.map(e=>[s.season,e]));
+  const run=async(se,ep)=>{say("লোড হচ্ছে…");title((C.title||d.item?.title||"Cinedor")+(se?" · S"+se+" E"+ep:""));
+    const j=await call("/v1/streams?source="+encodeURIComponent(C.source)+"&id="+encodeURIComponent(C.id)+"&path="+encodeURIComponent(C.path||"")+"&title="+encodeURIComponent(C.title||d.item?.title||"")+"&season="+se+"&episode="+ep);
+    load(j.streams);if(se){$("epsel").value=se+"-"+ep;const i=eps.findIndex(x=>x[0]==se&&x[1]==ep);$("v").onended=()=>{const n=eps[i+1];if(n)run(n[0],n[1])}}};
+  if(eps.length){$("epsel").innerHTML=eps.map(([s,e])=>'<option value="'+s+'-'+e+'">S'+s+' E'+e+'</option>').join("");$("epsel").onchange=()=>{const [s,e]=$("epsel").value.split("-").map(Number);run(s,e)};
+    const st=eps.find(x=>x[0]==C.se&&x[1]==C.ep)||eps[0];await run(st[0],st[1])}else await run(0,0)}
+function byUrl(){const u=C.url;if(!/^https?:\\/\\//.test(u)){say("ভিডিও লিংক দিন (https://…)।",true);return}
+  title(decodeURIComponent(u.split("/").pop().split("?")[0]).slice(0,60)||"Video");
+  const s={source:"link",quality:"Auto",format:/\\.m3u8(\\?|$)/i.test(u)?"HLS":/\\.mp4(\\?|$)/i.test(u)?"MP4":"VIDEO",play:key?"/v1/proxy?key="+encodeURIComponent(key)+"&u="+encodeURIComponent(u)+(C.referer?"&r="+encodeURIComponent(C.referer):""):u};
+  load([s,{...s,source:"link",quality:"Direct",play:u}])}
 (async()=>{
-  if(!key){say("এই প্লেয়ারে API key লাগবে (?key=cdk_…)।",true);return}
   try{
-    const r=await fetch("/v1/tmdb?id="+C.id+"&type="+C.type+(C.type==="tv"?"&season="+C.se+"&episode="+C.ep:""),{headers:{"X-API-Key":key,"X-Device-Id":dev}});
-    const j=await r.json();if(!j.ok)throw new Error(j.error?j.error.message:"Error");
-    const name=j.tmdb.title+(C.type==="tv"?" · S"+C.se+" E"+C.ep:"");$("ct").textContent=name;$("bt").textContent=name;document.title=name+" · Cinedor";
-    if(j.tmdb.poster)$("cover").style.backgroundImage="linear-gradient(rgba(4,5,12,.6),rgba(4,5,12,.85)),url("+j.tmdb.poster+")";
-    if(C.type==="tv")$("epn").innerHTML=(C.ep>1?'<button onclick="go('+C.se+','+(C.ep-1)+')">◀ আগের</button> ':'')+'<button onclick="go('+C.se+','+(C.ep+1)+')">পরের ▶</button>';
-    streams=(j.streams||[]).sort((a,b)=>rank(b)-rank(a));
-    if(!streams.length){say(j.match?"এই পর্বের ভিডিও এখনো আসেনি।":"এই টাইটেল এখনো Cinedor-এ নেই।",true);return}
-    groups={};streams.forEach(s=>(groups[s.source]=groups[s.source]||[]).push(s));
-    const order=Object.keys(groups).sort((a,b)=>rank(groups[b][0])-rank(groups[a][0]));
-    $("srv").innerHTML=order.map((k,i)=>'<button data-s="'+k+'">Server '+(i+1)+'</button>').join(" ");
-    [...$("srv").children].forEach(b=>b.onclick=()=>pick(groups[b.dataset.s][0]));
-    pick(groups[order[0]][0]);poke();
-    if(C.type==="tv")$("v").onended=()=>go(C.se,C.ep+1);
+    if(C.mode==="url")return byUrl();
+    if(!key){say(ERR.NO_KEY,true);return}
+    if(C.mode==="src")await bySource();else await byId();
   }catch(e){say(e.message,true)}
 })();
 </script></body></html>`;
@@ -1278,8 +1371,15 @@ export default {
       }
       if (url.pathname === "/panel" || url.pathname.startsWith("/panel/")) return await panel(request, env, url);
       if (url.pathname === "/player") return html(playerPage());
-      const em = url.pathname.match(/^\/embed\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?\/?$/);
-      if (em) return html(embedPage(em[1], em[2], Number(em[3] || 1), Number(em[4] || 1)), 200, { "Content-Security-Policy": "frame-ancestors *" });
+      if (url.pathname.startsWith("/embed/")) {
+        const q = url.searchParams, ep = (a, b) => ({ se: Number(a || q.get("season") || 1), ep: Number(b || q.get("episode") || 1) });
+        let m, cfg = null;
+        if ((m = url.pathname.match(/^\/embed\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?\/?$/))) cfg = { mode: "tmdb", type: m[1], id: m[2], ...ep(m[3], m[4]) };
+        else if ((m = url.pathname.match(/^\/embed\/(?:imdb|omdb)\/(tt\d{5,10})(?:\/(\d+)\/(\d+))?\/?$/i))) cfg = { mode: "imdb", id: m[1].toLowerCase(), ...ep(m[2], m[3]) };
+        else if (url.pathname === "/embed/watch") cfg = { mode: "src", source: q.get("source") || "s1", id: q.get("id") || "", path: q.get("path") || "", title: q.get("title") || "", se: Number(q.get("season") || 0), ep: Number(q.get("episode") || 0) };
+        else if (url.pathname === "/embed/url") cfg = { mode: "url", url: q.get("u") || "", referer: q.get("r") || "" };
+        if (cfg) return html(embedPage(cfg), 200, { "Content-Security-Policy": "frame-ancestors *" });
+      }
       if (url.pathname === "/" || url.pathname === "/docs") return html(docsPage(url.origin));
       return err(404, "NOT_FOUND", "Not found.");
     } catch (e) {
