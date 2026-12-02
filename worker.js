@@ -47,8 +47,24 @@ function json(body, status = 200, extra = {}) {
     headers: { "Content-Type": "application/json; charset=utf-8", ...CORS, ...extra },
   });
 }
+/** Browser safety rules for every page. Only the player (/embed/...) may be shown inside other sites. */
+function secHeaders(frameAncestors = "'none'") {
+  return {
+    "Content-Security-Policy": [
+      "default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com", "img-src * data: blob:", "media-src * blob:", "connect-src 'self' https:", "frame-src *",
+      "base-uri 'self'", "form-action 'self'", "object-src 'none'", "frame-ancestors " + frameAncestors,
+    ].join("; "),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    ...(frameAncestors === "'none'" ? { "X-Frame-Options": "DENY" } : {}),
+  };
+}
 function html(body, status = 200, extra = {}) {
-  return new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8", ...extra } });
+  return new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...secHeaders(), ...extra } });
 }
 function err(status, code, message) {
   return json({ ok: false, error: { code, message } }, status);
@@ -95,6 +111,8 @@ async function db(env) {
     // Older databases: add the "many devices" column if it is missing.
     try { await env.DB.prepare("ALTER TABLE keys ADD COLUMN multi INTEGER DEFAULT 0").run(); } catch (_) {}
     try { await env.DB.prepare("ALTER TABLE keys ADD COLUMN plan TEXT").run(); } catch (_) {}
+    try { await env.DB.prepare("ALTER TABLE keys ADD COLUMN domains TEXT").run(); } catch (_) {}
+    try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS login_fail (ip TEXT PRIMARY KEY, n INTEGER, until INTEGER)").run(); } catch (_) {}
     schemaReady = true;
   }
   return env.DB;
@@ -104,6 +122,13 @@ async function db(env) {
  * Checks a key. A key works on ONE device only: the first X-Device-Id that uses it owns it.
  * Returns { row } or { error: Response }.
  */
+/** "a.com, b.net" → ["a.com","b.net"]. A key with domains works only on those websites (and on our own pages). */
+function domainList(v) { return String(v || "").toLowerCase().split(/[\s,]+/).map((d) => d.replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "")).filter(Boolean); }
+function hostOk(host, list) { host = String(host || "").toLowerCase().replace(/^www\./, ""); return !!host && list.some((d) => host === d || host.endsWith("." + d)); }
+function siteOf(request) {
+  const o = request.headers.get("Origin") || request.headers.get("Referer") || "";
+  try { return o ? new URL(o).hostname : ""; } catch (_) { return ""; }
+}
 async function checkKey(env, request, url, path) {
   const key = (request.headers.get("X-API-Key") || url.searchParams.get("key") || "").trim();
   if (!key) return { error: err(401, "NO_KEY", "Send your API key in the X-API-Key header (or ?key=).") };
@@ -112,6 +137,10 @@ async function checkKey(env, request, url, path) {
   if (!row) return { error: err(401, "BAD_KEY", "This API key does not exist.") };
   if (!row.active) return { error: err(403, "KEY_OFF", "This API key has been turned off.") };
   if (row.expires_at && now() > row.expires_at) return { error: err(403, "KEY_EXPIRED", "This API key has expired.") };
+  const doms = domainList(row.domains);
+  if (doms.length && request.headers.get("Sec-Fetch-Site") !== "same-origin" && !hostOk(siteOf(request), doms)) {
+    return { error: err(403, "DOMAIN_LOCKED", "This key works only on its own website.") };
+  }
 
   const device = (request.headers.get("X-Device-Id") || url.searchParams.get("device") || "").trim().slice(0, 128);
   const isProxy = path === "/v1/proxy";
@@ -572,8 +601,9 @@ async function collectStreams(env, origin, key, src, id, path, title, se, ep, al
       } catch (_) { return none; }
     }),
   ]);
-  const streams = all.flatMap((x) => x.streams || []).map((s) => withPlay(origin, key, s));
-  return { streams, captions: all.flatMap((x) => x.captions || []), languages: [...new Set(streams.map((s) => s.audio || "Original"))] };
+  const streams = await Promise.all(all.flatMap((x) => x.streams || []).map((s) => withPlay(env, origin, key, s)));
+  const captions = await Promise.all(all.flatMap((x) => x.captions || []).map(async (c) => ({ language: c.language, label: c.label, url: await proxyUrl(env, origin, key, c.url, "") })));
+  return { streams, captions, languages: [...new Set(streams.map((s) => s.audio || "Original"))] };
 }
 function embedUrl(origin, type, id, se, ep, key) {
   return `${origin}/embed/${type === "tv" ? `tv/${id}/${se || 1}/${ep || 1}` : `movie/${id}`}${key ? "?key=" + encodeURIComponent(key) : ""}`;
@@ -623,17 +653,33 @@ async function tvChannels(env) {
 
 // ------------------------------------------------------------------ proxy (plays links that need headers)
 
-function proxyUrl(origin, key, target, referer) {
-  return `${origin}/v1/proxy?key=${encodeURIComponent(key)}&u=${encodeURIComponent(target)}${referer ? "&r=" + encodeURIComponent(referer) : ""}`;
+/**
+ * Play links are signed and expire (6 h). Nobody can change the video address in a link, reuse it after it
+ * expires, or keep using it once the key is turned off — so the links can't be resold as someone else's API.
+ */
+const LINK_TTL = 6 * 3600;
+function signSecret(env) { return (env.SIGN_SECRET || env.ADMIN_PASSWORD || "cinedor") + ".links"; }
+async function linkSig(env, key, target, ref, exp) { return (await hmac(signSecret(env), [key, target, ref || "", exp].join("|"))).slice(0, 32); }
+async function proxyUrl(env, origin, key, target, referer, exp) {
+  exp = exp || Math.floor(Date.now() / 1000) + LINK_TTL;
+  const sig = await linkSig(env, key, target, referer, exp);
+  return `${origin}/v1/proxy?key=${encodeURIComponent(key)}&u=${encodeURIComponent(target)}${referer ? "&r=" + encodeURIComponent(referer) : ""}&exp=${exp}&sig=${sig}`;
 }
-function withPlay(origin, key, s) {
-  if (s.format === "EMBED") return { ...s, play: s.url };
-  return { ...s, play: proxyUrl(origin, key, s.url, s.headers?.Referer || "") };
+/** What apps get: a signed play link only. The real video address and its headers stay on our side. */
+async function withPlay(env, origin, key, s) {
+  const { url, headers, ...rest } = s;
+  if (s.format === "EMBED") return { ...rest, play: url };
+  return { ...rest, play: await proxyUrl(env, origin, key, url, headers?.Referer || "") };
 }
-async function proxy(request, url, key) {
+async function proxy(request, env, url, key) {
   const target = url.searchParams.get("u") || "";
   if (!/^https?:\/\//.test(target)) return err(400, "BAD_URL", "u= must be a video link.");
   const ref = url.searchParams.get("r") || "";
+  const exp = Number(url.searchParams.get("exp") || 0);
+  if (!exp || exp < Date.now() / 1000) return err(403, "LINK_EXPIRED", "This play link has expired. Ask the API for a new one.");
+  if (url.searchParams.get("sig") !== (await linkSig(env, key, target, ref, exp))) return err(403, "BAD_LINK", "This play link is not valid.");
+  const host = new URL(target).hostname;
+  if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)/i.test(host) || host === url.hostname) return err(400, "BAD_URL", "This address can't be played.");
   const headers = { "User-Agent": UA };
   if (ref) headers.Referer = ref;
   const range = request.headers.get("Range");
@@ -644,14 +690,15 @@ async function proxy(request, url, key) {
     // Playlist: send every part through the proxy too.
     const base = new URL(r.url || target);
     const text = await r.text();
-    const out = text.split(/\r?\n/).map((line) => {
+    const out = (await Promise.all(text.split(/\r?\n/).map(async (line) => {
       const t = line.trim();
       if (!t) return line;
       if (t.startsWith("#")) {
-        return line.replace(/URI="([^"]+)"/g, (_, u) => `URI="${proxyUrl(url.origin, key, new URL(u, base).toString(), ref)}"`);
+        const m = line.match(/URI="([^"]+)"/);
+        return m ? line.replace(m[0], `URI="${await proxyUrl(env, url.origin, key, new URL(m[1], base).toString(), ref, exp)}"`) : line;
       }
-      return proxyUrl(url.origin, key, new URL(t, base).toString(), ref);
-    }).join("\n");
+      return proxyUrl(env, url.origin, key, new URL(t, base).toString(), ref, exp);
+    }))).join("\n");
     return new Response(out, { status: r.status, headers: { "Content-Type": "application/vnd.apple.mpegurl", ...CORS } });
   }
   const h = new Headers(r.headers);
@@ -768,7 +815,13 @@ async function api(request, env, url, ctx) {
   const p = url.searchParams;
   const origin = url.origin;
 
-  if (path === "/v1/proxy") return proxy(request, url, key);
+  if (path === "/v1/proxy") return proxy(request, env, url, key);
+  if (path === "/v1/sign") {
+    // A signed play link for any video or subtitle address (used by the player for links people paste).
+    const u = p.get("u") || "";
+    if (!/^https?:\/\//.test(u)) return err(400, "BAD_URL", "u= is required.");
+    return json({ ok: true, play: await proxyUrl(env, origin, key, u, p.get("r") || "") });
+  }
 
   if (path === "/v1/me") {
     const r = chk.row;
@@ -817,9 +870,9 @@ async function api(request, env, url, ctx) {
   if (path === "/v1/tv") {
     const list = await tvChannels(env);
     const q = (p.get("q") || "").toLowerCase();
-    const items = (q ? list.filter((c) => c.name.toLowerCase().includes(q)) : list).map((c) => ({
-      ...c, links: c.links.map((l) => ({ ...l, play: proxyUrl(origin, key, l.url, l.referer) })),
-    }));
+    const items = await Promise.all((q ? list.filter((c) => c.name.toLowerCase().includes(q)) : list).map(async (c) => ({
+      ...c, links: await Promise.all(c.links.map(async (l) => ({ play: await proxyUrl(env, origin, key, l.url, l.referer) }))),
+    })));
     return json({ ok: true, count: items.length, channels: items });
   }
   if (path === "/v1/check") {
@@ -846,9 +899,29 @@ async function sessionOk(request, env) {
   return m[1] === (await hmac(env.ADMIN_PASSWORD, "panel." + m[2]));
 }
 async function panel(request, env, url) {
+  // Forms may only be sent from our own pages.
+  if (request.method === "POST") {
+    const o = request.headers.get("Origin");
+    if (o && o !== url.origin) return err(403, "BAD_ORIGIN", "Not allowed.");
+  }
   if (url.pathname === "/panel/login" && request.method === "POST") {
     const f = await request.formData();
-    if (!env.ADMIN_PASSWORD || f.get("password") !== env.ADMIN_PASSWORD) return html(page("Login", loginForm("Wrong password.")), 401);
+    const ip = request.headers.get("CF-Connecting-IP") || "?";
+    const d0 = env.DB ? await db(env) : null;
+    const fail = d0 ? await d0.prepare("SELECT n, until FROM login_fail WHERE ip = ?").bind(ip).first().catch(() => null) : null;
+    if (fail && fail.until > now()) return html(page("Login", loginForm(`অনেকবার ভুল পাসওয়ার্ড। ${Math.ceil((fail.until - now()) / 60000)} মিনিট পর আবার চেষ্টা করুন।`)), 429);
+    // Compare in constant time so the password can't be guessed letter by letter.
+    const same = env.ADMIN_PASSWORD && (await hmac("cmp", String(f.get("password") || ""))) === (await hmac("cmp", env.ADMIN_PASSWORD));
+    if (!same) {
+      if (d0) {
+        const n = (fail ? fail.n : 0) + 1;
+        await d0.prepare("INSERT INTO login_fail (ip, n, until) VALUES (?, ?, ?) ON CONFLICT(ip) DO UPDATE SET n = excluded.n, until = excluded.until")
+          .bind(ip, n >= 5 ? 0 : n, n >= 5 ? now() + 15 * 60000 : 0).run().catch(() => {});
+      }
+      await new Promise((r) => setTimeout(r, 800));
+      return html(page("Login", loginForm("ভুল পাসওয়ার্ড।")), 401);
+    }
+    if (d0) await d0.prepare("DELETE FROM login_fail WHERE ip = ?").bind(ip).run().catch(() => {});
     const exp = now() + 7 * 24 * 3600 * 1000;
     const tok = await hmac(env.ADMIN_PASSWORD, "panel." + exp);
     return new Response(null, { status: 302, headers: { Location: "/panel", "Set-Cookie": `cdapi=${tok}.${exp}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800` } });
@@ -873,9 +946,9 @@ async function panel(request, env, url) {
       const name = String(f.get("name") || "Key").slice(0, 60);
       const stmts = [];
       for (let i = 0; i < count; i++) {
-        stmts.push(d.prepare("INSERT INTO keys (key, name, note, created_at, expires_at, daily_limit, active, multi, plan) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)")
+        stmts.push(d.prepare("INSERT INTO keys (key, name, note, created_at, expires_at, daily_limit, active, multi, plan, domains) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
           .bind(randomKey(), count > 1 ? `${name} #${i + 1}` : name, String(f.get("note") || "").slice(0, 200), now(), days > 0 ? now() + days * 86400000 : null, limit, f.get("multi") === "1" ? 1 : 0,
-            planId === "custom" ? (days > 0 ? days + " দিন" : "লাইফটাইম") : PLANS[planId].name));
+            planId === "custom" ? (days > 0 ? days + " দিন" : "লাইফটাইম") : PLANS[planId].name, domainList(f.get("domains")).join(", ") || null));
       }
       await d.batch(stmts);
     } else if (act === "off") await d.prepare("UPDATE keys SET active = 0 WHERE key = ?").bind(key).run();
@@ -887,6 +960,7 @@ async function panel(request, env, url) {
         .bind(Math.max(now(), row.expires_at || now()) + add * 86400000, String(f.get("plan") || "").slice(0, 30) || null, key).run();
       else if (row && f.get("add") === "life") await d.prepare("UPDATE keys SET expires_at = NULL, active = 1, plan = ? WHERE key = ?").bind(PLANS.life.name, key).run();
     }
+    else if (act === "domains") await d.prepare("UPDATE keys SET domains = ? WHERE key = ?").bind(domainList(f.get("domains")).join(", ") || null, key).run();
     else if (act === "unbind") await d.prepare("UPDATE keys SET device = NULL WHERE key = ?").bind(key).run();
     else if (act === "delete") await d.batch([d.prepare("DELETE FROM keys WHERE key = ?").bind(key), d.prepare("DELETE FROM usage WHERE key = ?").bind(key)]);
     return new Response(null, { status: 303, headers: { Location: "/panel" } });
@@ -905,10 +979,11 @@ async function panel(request, env, url) {
     const ext = (add, label, plan) => `<form method="post" style="display:inline"><input type="hidden" name="action" value="extend"><input type="hidden" name="key" value="${esc(k.key)}"><input type="hidden" name="add" value="${add}"><input type="hidden" name="plan" value="${plan}"><button class="mini">${label}</button></form>`;
     return `<div class="endpoint">
       <div class="head" style="justify-content:space-between"><b style="font-size:17px">${esc(k.name)}</b><span>${k.plan ? `<span class="pill new">${esc(k.plan)}</span> ` : ""}${state}</span></div>
-      <div class="mono copy" style="margin:6px 0" onclick="navigator.clipboard.writeText('${esc(k.key)}');this.classList.add('ok')">${esc(k.key)}</div>
+      <div class="keyrow"><code class="keytxt">${esc(k.key)}</code><button class="copybtn" type="button" data-copy="${esc(k.key)}">📋 Copy</button></div>
       ${k.note ? `<div class="muted">${esc(k.note)}</div>` : ""}
       <div class="muted" style="margin:4px 0 8px">মেয়াদ: <b style="color:${left !== null && left <= 3 ? "var(--bad)" : "var(--g1)"}">${left === null ? "কখনো শেষ হবে না" : left > 0 ? left + " দিন বাকি (" + fmt(k.expires_at).slice(0, 10) + ")" : "শেষ হয়ে গেছে"}</b>
         · আজ ${k.used_day === day ? k.used_today : 0}${k.daily_limit ? "/" + k.daily_limit : ""} · মোট ${k.total}${k.device ? " · ডিভাইস " + esc(k.device.slice(0, 14)) : ""}</div>
+      <form method="post" class="lockrow"><input type="hidden" name="action" value="domains"><input type="hidden" name="key" value="${esc(k.key)}"><input name="domains" value="${esc(k.domains || "")}" placeholder="🔒 ওয়েবসাইট লক: সব সাইটে চলে"><button class="mini">সেভ</button></form>
       <div>${ext(30, "+১ মাস", PLANS["1m"].name)}${ext(90, "+৩ মাস", PLANS["3m"].name)}${ext(365, "+১ বছর", PLANS["1y"].name)}${ext("life", "লাইফটাইম", "")}</div>
       <div style="margin-top:4px">${k.active ? btn("off", "বন্ধ করুন") : btn("on", "চালু করুন")}${k.device ? btn("unbind", "ডিভাইস মুক্ত") : ""}${btn("delete", "মুছুন", "danger")}</div>
     </div>`;
@@ -939,6 +1014,7 @@ async function panel(request, env, url) {
       <label>দিনে কত request (0 = সীমাহীন)<input name="limit" type="number" min="0" value="5000"></label>
       <label>ডিভাইস<select name="multi"><option value="0">এক ডিভাইস</option><option value="1">সব ডিভাইস (App key / ওয়েবসাইট)</option></select></label>
       <label class="wide">নোট<input name="note" placeholder="কার জন্য, ফোন নম্বর ইত্যাদি (ইচ্ছামতো)"></label>
+      <label class="wide">🔒 ওয়েবসাইট লক (ইচ্ছামতো)<input name="domains" placeholder="যেমন: cinedor.vercel.app — শুধু এই সাইটে চলবে"></label>
       <button class="primary">Key বানান</button>
     </form>
     <p class="muted">এক ডিভাইস key: যে ফোনে প্রথম চলে সেটার হয়ে যায়; ফোন বদলালে "ডিভাইস মুক্ত" চাপুন। ওয়েবসাইটের iframe-এর জন্য "সব ডিভাইস" বেছে নিন। মেয়াদ শেষ হলে key নিজে থেকে বন্ধ হয়; "+১ মাস" চাপলে আবার চালু।</p>
@@ -1037,11 +1113,22 @@ details{border:1px solid var(--line);border-radius:16px;padding:13px 16px;margin
 .links{display:flex;flex-wrap:wrap;gap:8px}video{width:100%;border-radius:18px;background:#000;margin-top:12px}
 .src{font-size:10px;font-weight:800;border-radius:5px;padding:1px 6px;margin-right:4px;font-family:Inter,sans-serif}.s1{background:#dcfce7;color:#15803d}.s2{background:#e0f2fe;color:#0369a1}.s3{background:#fbf3e2;color:#a16207}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 6px}.top h1{font-size:24px;margin:0}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media(max-width:700px){.grid4{grid-template-columns:1fr 1fr}}
+.keyrow{display:flex;align-items:center;gap:8px;margin:8px 0;background:#fff;border:1px dashed var(--line2);border-radius:14px;padding:6px 6px 6px 12px}
+.keytxt{flex:1;min-width:0;overflow-wrap:anywhere;background:none;padding:0;font-size:14px;user-select:all;-webkit-user-select:all}
+.copybtn{flex-shrink:0;background:var(--g1);color:#fff;border:0;border-radius:999px;padding:8px 14px;font:700 14px/1 inherit;font-family:inherit;cursor:pointer}.copybtn.ok{background:#16a34a}
+.lockrow{display:flex;gap:6px;margin:6px 0}.lockrow input{padding:7px 12px;font-size:13.5px;border-radius:999px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#0f2019;color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;z-index:99}#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 footer{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;text-align:center}
 `;
 
-const COPY_JS = `<script>
-document.addEventListener("click",function(e){var b=e.target.closest(".cp");if(b){var pre=b.parentElement.querySelector("pre");navigator.clipboard.writeText(pre.innerText).then(function(){b.textContent="Copied ✓";setTimeout(function(){b.textContent="Copy"},1500)});return}
+const COPY_JS = `<div id="toast"></div><script>
+// Copy that works everywhere: new browsers, old phones and in-app browsers (Facebook, Messenger…).
+function cdCopy(text,btn){function done(ok){var t=document.getElementById("toast");t.textContent=ok?"কপি হয়েছে ✓":"কপি হয়নি — লেখাটা চেপে ধরে কপি করুন";t.className="on";clearTimeout(t._t);t._t=setTimeout(function(){t.className=""},1800);
+  if(btn&&ok){var o=btn.dataset.label||btn.textContent;btn.dataset.label=o;btn.textContent="✓ কপি হয়েছে";btn.classList.add("ok");setTimeout(function(){btn.textContent=o;btn.classList.remove("ok")},1600)}}
+  function old(){try{var a=document.createElement("textarea");a.value=text;a.setAttribute("readonly","");a.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(a);a.focus();a.select();a.setSelectionRange(0,text.length);var ok=document.execCommand("copy");a.remove();done(ok)}catch(e){done(false)}}
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(function(){done(true)},old);else old()}
+document.addEventListener("click",function(e){var c=e.target.closest("[data-copy]");if(c){cdCopy(c.dataset.copy,c);return}
+var b=e.target.closest(".cp");if(b){var pre=b.parentElement.querySelector("pre");cdCopy(pre.innerText,b);return}
 var t=e.target.closest(".tab");if(t){var g=t.dataset.g;document.querySelectorAll('.tab[data-g="'+g+'"]').forEach(function(x){x.classList.toggle("on",x===t)});document.querySelectorAll('.tabpane[data-g="'+g+'"]').forEach(function(x){x.classList.toggle("on",x.dataset.t===t.dataset.t)})}});
 </script>`;
 
@@ -1155,7 +1242,7 @@ setContentView(web)`;
     <div class="banner" id="banner"><span><span class="dot"></span>সার্ভার চেক করা হচ্ছে…</span><a class="muted" href="/status">বিস্তারিত →</a></div>
   </section>
 
-  <div class="toc"><a href="#start">শুরু</a><a href="#key">Key</a><a href="#play">চালানো</a><a href="#embed">Player</a><a href="#setup">ওয়েবসাইটে বসান</a><a href="#endpoints">API</a><a href="#code">কোড</a><a href="#errors">Error</a><a href="#faq">প্রশ্ন</a></div>
+  <div class="toc"><a href="#start">শুরু</a><a href="#key">Key</a><a href="#play">চালানো</a><a href="#embed">Player</a><a href="#setup">ওয়েবসাইটে বসান</a><a href="#endpoints">API</a><a href="#code">কোড</a><a href="#security">নিরাপত্তা</a><a href="#errors">Error</a><a href="#faq">প্রশ্ন</a></div>
 
   <section id="start" class="card">
     <div class="slabel">Get started</div><h2>৩টা ধাপে শুরু</h2>
@@ -1186,7 +1273,7 @@ setContentView(web)`;
       <tr><td><code>MP4</code></td><td><code>play</code> লিংক যেকোনো প্লেয়ার বা <code>&lt;video&gt;</code>-এ দিন।</td></tr>
       <tr><td><code>EMBED</code></td><td>এটা প্লেয়ারের পাতা। অ্যাপে <b>WebView</b>-এ, ওয়েবসাইটে <b>iframe</b>-এ <code>play</code> খুলুন।</td></tr>
     </table>
-    <p class="muted">💡 <code>play</code> লিংক Cinedor-এর সার্ভার দিয়ে যায়, তাই আলাদা header লাগে না। আরো দ্রুত চালাতে চাইলে <code>url</code> + <code>headers</code> ব্যবহার করুন।</p>
+    <p class="muted">💡 <code>play</code> লিংক Cinedor-এর সার্ভার দিয়ে যায়, তাই আলাদা header লাগে না। নিরাপত্তার জন্য প্রতিটা লিংক সই করা থাকে আর <b>৬ ঘণ্টা</b> পর মেয়াদ শেষ হয় — পুরনো হলে API থেকে আবার নিন।</p>
     <p class="muted">💡 সিরিজে <code>season</code> ও <code>episode</code> দিন। <code>title</code> দিলে সব সার্ভারের একই মুভির লিংক একসাথে আসে — বেশি quality ও ভাষা।</p>
   </section>
 
@@ -1265,6 +1352,16 @@ setContentView(web)`;
     <div class="tabpane" data-g="c" data-t="p">${codebox(python)}</div>
   </section>
 
+  <section id="security" class="card">
+    <div class="slabel">Security</div><h2>নিরাপত্তা</h2>
+    <div class="grid2">
+      <div class="feature"><div class="i">🔏</div><b>সই করা লিংক</b><span class="muted">প্রতিটা ভিডিও লিংকে ডিজিটাল সই থাকে, ৬ ঘণ্টা পর নিজে থেকে বাতিল। লিংক বদলানো বা পরে আবার ব্যবহার করা যায় না।</span></div>
+      <div class="feature"><div class="i">🙈</div><b>আসল ঠিকানা গোপন</b><span class="muted">API কখনো ভিডিওর আসল ঠিকানা দেয় না — শুধু Cinedor-এর <code>play</code> লিংক। key বন্ধ হলে সব লিংক সাথে সাথে বন্ধ।</span></div>
+      <div class="feature"><div class="i">🌐</div><b>ওয়েবসাইট লক</b><span class="muted">key-কে নির্দিষ্ট ওয়েবসাইটে আটকে রাখা যায়। অন্য সাইটে বসালে প্লেয়ার চলবে না — ব্রাউজার নিজেও আটকে দেয়।</span></div>
+      <div class="feature"><div class="i">🛡️</div><b>সুরক্ষিত Panel</b><span class="muted">৫ বার ভুল পাসওয়ার্ডে ১৫ মিনিট লক, অন্য সাইট থেকে ফর্ম পাঠানো বন্ধ, নিরাপদ cookie, আর সব পাতায় ব্রাউজারের সুরক্ষা নিয়ম।</span></div>
+    </div>
+  </section>
+
   <section id="errors" class="card">
     <div class="slabel">Errors</div><h2>Error-এর মানে</h2>
     <table>
@@ -1272,6 +1369,8 @@ setContentView(web)`;
       <tr><td><code>NO_KEY</code> / <code>BAD_KEY</code></td><td>key ঠিকমতো পাঠান</td></tr>
       <tr><td><code>KEY_OFF</code> / <code>KEY_EXPIRED</code></td><td>মালিকের সাথে যোগাযোগ করুন</td></tr>
       <tr><td><code>KEY_IN_USE</code></td><td>মালিককে "Free device" করতে বলুন</td></tr>
+      <tr><td><code>DOMAIN_LOCKED</code></td><td>এই key শুধু নির্দিষ্ট ওয়েবসাইটে চলে</td></tr>
+      <tr><td><code>LINK_EXPIRED</code> · <code>BAD_LINK</code></td><td>play লিংক পুরনো বা বদলানো — API থেকে নতুন লিংক নিন</td></tr>
       <tr><td><code>DAILY_LIMIT</code></td><td>রাত ১২টা (UTC) পর আবার</td></tr>
       <tr><td><code>SERVER_ERROR</code></td><td><a href="/status">Status</a> দেখে একটু পরে চেষ্টা করুন</td></tr>
     </table>
@@ -1317,7 +1416,7 @@ function playerPage() {
   <div class="card" id="resCard" style="display:none"><h2>ফলাফল</h2><div class="results" id="res"></div></div>
   <div class="card" id="pCard" style="display:none;padding:14px">
     <div id="pbox" style="position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000"></div>
-    <div class="codebox" style="margin-top:12px"><button class="cp" type="button" onclick="navigator.clipboard.writeText(document.getElementById('code').textContent);this.textContent='Copied ✓'">Copy</button><pre id="code"></pre></div>
+    <div class="codebox" style="margin-top:12px"><button class="cp" type="button" onclick="event.stopPropagation();cdCopy(document.getElementById('code').textContent,this)">Copy</button><pre id="code"></pre></div>
     <p class="muted">এই iframe কোড আপনার ওয়েবসাইটে বসালেই একই প্লেয়ার চলবে। সবার জন্য হলে <b>App key</b> দিন।</p>
   </div>
   <script>
@@ -1348,6 +1447,12 @@ function playerPage() {
     catch(e){$("hint").textContent=e.message}}
   hint();
   </script>`, "/player");
+}
+
+function blockedPage() {
+  return `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cinedor Player</title>
+<style>html,body{margin:0;height:100%;background:#06110d;color:#f2f7f4;font:15px/1.6 "Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;display:grid;place-items:center;text-align:center}img{width:56px;height:56px;border-radius:50%}</style></head>
+<body><div><img src="/logo.jpg" alt=""><h3>Cinedor Player</h3><p>এই key শুধু নির্দিষ্ট ওয়েবসাইটে চলে।</p></div></body></html>`;
 }
 
 /**
@@ -1428,11 +1533,11 @@ body.direct #ctl{display:block}body.direct.ui #ctl,body.direct.paused #ctl{opaci
 <script>
 const C=${C},$=(i)=>document.getElementById(i),qs=new URLSearchParams(location.search),V=$("v"),B=document.body;
 // options for anyone using the player: color, logo, autoplay, start time, poster, title, subtitle
-const OPT={color:(qs.get("color")||"").replace(/[^0-9a-f]/gi,"").slice(0,6),logo:qs.get("logo")!=="0",autoplay:qs.get("autoplay")!=="0",start:Number(qs.get("t")||0),poster:qs.get("poster")||"",title:qs.get("title")||"",sub:qs.get("sub")||"",sublabel:qs.get("sublabel")||"Subtitle"};
+const OPT={color:(qs.get("color")||"").replace(/[^0-9a-f]/gi,"").slice(0,6),logo:qs.get("logo")!=="0"||C.mode!=="url",autoplay:qs.get("autoplay")!=="0",start:Number(qs.get("t")||0),poster:qs.get("poster")||"",title:qs.get("title")||"",sub:qs.get("sub")||"",sublabel:qs.get("sublabel")||"Subtitle"};
 if(/^[0-9a-f]{6}$/i.test(OPT.color))document.documentElement.style.setProperty("--ac","#"+OPT.color);if(!OPT.logo)B.classList.add("nologo");if(OPT.poster)V.poster=OPT.poster;
 let key=qs.get("key")||"",dev="";try{key=key||localStorage.getItem("cdapi_key")||"";dev=localStorage.getItem("cdapi_dev")||"";if(!dev){dev="web-"+Math.random().toString(36).slice(2,12);localStorage.setItem("cdapi_dev",dev)}}catch(e){dev="web-"+Math.random().toString(36).slice(2,12)}
 const say=(t,stop)=>{$("cover").style.display="";$("msg").textContent=t;$("spin").style.display=stop?"none":""};
-const ERR={NO_KEY:"এই প্লেয়ারে API key লাগবে (?key=cdk_…)।",BAD_KEY:"এই API key সঠিক না। Panel থেকে পাওয়া key দিন।",KEY_OFF:"এই key বন্ধ করা আছে।",KEY_EXPIRED:"এই key-এর মেয়াদ শেষ। নতুন প্ল্যান নিন।",KEY_IN_USE:"এই key অন্য ডিভাইসে ব্যবহার হচ্ছে। ওয়েবসাইটের জন্য App key দিন।",DAILY_LIMIT:"আজকের সীমা শেষ। কাল আবার চলবে।",NOT_FOUND:"এই ID খুঁজে পাওয়া যায়নি।",TMDB_NOT_FOUND:"এই TMDB ID খুঁজে পাওয়া যায়নি।"};
+const ERR={DOMAIN_LOCKED:"এই key শুধু নির্দিষ্ট ওয়েবসাইটে চলে।",NO_KEY:"এই প্লেয়ারে API key লাগবে (?key=cdk_…)।",BAD_KEY:"এই API key সঠিক না। Panel থেকে পাওয়া key দিন।",KEY_OFF:"এই key বন্ধ করা আছে।",KEY_EXPIRED:"এই key-এর মেয়াদ শেষ। নতুন প্ল্যান নিন।",KEY_IN_USE:"এই key অন্য ডিভাইসে ব্যবহার হচ্ছে। ওয়েবসাইটের জন্য App key দিন।",DAILY_LIMIT:"আজকের সীমা শেষ। কাল আবার চলবে।",NOT_FOUND:"এই ID খুঁজে পাওয়া যায়নি।",TMDB_NOT_FOUND:"এই TMDB ID খুঁজে পাওয়া যায়নি।"};
 async function call(p){const r=await fetch(p,{headers:{"X-API-Key":key,"X-Device-Id":dev}});const j=await r.json().catch(()=>({}));if(!j.ok)throw new Error((j.error&&(ERR[j.error.code]||j.error.message))||"সমস্যা হয়েছে, আবার চেষ্টা করুন।");return j}
 const rank=(s)=>(s.format==="EMBED"?0:1000)+(parseInt(s.quality)||500)+(s.format==="HLS"?5:0);
 const NAME={s1:"Server 1",s2:"Server 2",s3:"Server 3",link:"Video"};
@@ -1462,7 +1567,8 @@ function title(t){$("ct").textContent=t;$("bt").textContent=t;document.title=t+"
 function setCaps(list){const seen=new Set();caps=list.filter(c=>c.url&&!seen.has(c.url)&&seen.add(c.url));capOn=-1;$("cc").style.display=caps.length?"":"none";
   [...V.querySelectorAll("track")].forEach(t=>t.remove());}
 async function applyCap(){[...V.querySelectorAll("track")].forEach(t=>t.remove());if(capOn<0||!caps[capOn])return;
-  try{const c=caps[capOn];const u=key&&!/^blob:/.test(c.url)?"/v1/proxy?key="+encodeURIComponent(key)+"&u="+encodeURIComponent(c.url):c.url;
+  try{const c=caps[capOn];let u=c.url;
+    if(c.raw&&key){try{u=(await call("/v1/sign?u="+encodeURIComponent(c.url))).play}catch(e){}}
     let t=await (await fetch(u)).text();if(!/^WEBVTT/.test(t.trim()))t="WEBVTT\\n\\n"+t.replace(/\\r/g,"").replace(/(\\d\\d:\\d\\d:\\d\\d),(\\d\\d\\d)/g,"$1.$2");
     const tr=document.createElement("track");tr.kind="subtitles";tr.label=c.label||c.language||"Subtitle";tr.srclang="xx";tr.default=true;tr.src=URL.createObjectURL(new Blob([t],{type:"text/vtt"}));V.appendChild(tr);
     const lift=()=>{tr.track.mode="showing";[...(tr.track.cues||[])].forEach(c=>{c.snapToLines=false;c.line=80})};
@@ -1556,8 +1662,8 @@ function byUrl(){const u=C.url;if(!/^https?:\\/\\//.test(u)){say("ভিডি�
   title(OPT.title||decodeURIComponent(u.split("/").pop().split("?")[0]).slice(0,60)||"Video");resumeKey="cdr:url:"+u.slice(0,200);
   const fm=/\\.m3u8(\\?|$)/i.test(u)?"HLS":/\\.mp4(\\?|$)/i.test(u)?"MP4":"VIDEO";
   const list=[{source:"link",quality:"Auto",format:fm,play:u}];
-  if(key)list.push({source:"link",quality:"Cinedor proxy",format:fm,play:"/v1/proxy?key="+encodeURIComponent(key)+"&u="+encodeURIComponent(u)+(C.referer?"&r="+encodeURIComponent(C.referer):"")});
-  load(list,OPT.sub?[{url:OPT.sub,label:OPT.sublabel}]:[])}
+  load(list,OPT.sub?[{url:OPT.sub,label:OPT.sublabel,raw:true}]:[]);
+  if(key)call("/v1/sign?u="+encodeURIComponent(u)+(C.referer?"&r="+encodeURIComponent(C.referer):"")).then(j=>{(groups.link=groups.link||[]).push({source:"link",quality:"Cinedor proxy",format:fm,play:j.play})}).catch(()=>{})}
 (async()=>{
   try{
     if(C.mode==="url")return byUrl();
@@ -1595,7 +1701,21 @@ export default {
         else if ((m = url.pathname.match(/^\/embed\/(?:imdb|omdb)\/(tt\d{5,10})(?:\/(\d+)\/(\d+))?\/?$/i))) cfg = { mode: "imdb", id: m[1].toLowerCase(), ...ep(m[2], m[3]) };
         else if (url.pathname === "/embed/watch") cfg = { mode: "src", source: q.get("source") || "s1", id: q.get("id") || "", path: q.get("path") || "", title: q.get("title") || "", se: Number(q.get("season") || 0), ep: Number(q.get("episode") || 0) };
         else if (url.pathname === "/embed/url") cfg = { mode: "url", url: q.get("u") || "", referer: q.get("r") || "" };
-        if (cfg) return html(embedPage(cfg), 200, { "Content-Security-Policy": "frame-ancestors *" });
+        if (cfg) {
+          // A website-locked key: the player opens only inside those websites (the browser enforces it too).
+          let ancestors = "*";
+          const k = (q.get("key") || "").trim();
+          if (k && env.DB) {
+            const row = await (await db(env)).prepare("SELECT domains FROM keys WHERE key = ?").bind(k).first().catch(() => null);
+            const doms = domainList(row && row.domains);
+            if (doms.length) {
+              const ref = (() => { try { return new URL(request.headers.get("Referer") || "").hostname; } catch (_) { return ""; } })();
+              if (ref !== url.hostname && !hostOk(ref, doms)) return html(blockedPage(), 403, secHeaders("'none'"));
+              ancestors = ["'self'", ...doms.flatMap((d) => ["https://" + d, "https://*." + d])].join(" ");
+            }
+          }
+          return html(embedPage(cfg), 200, secHeaders(ancestors));
+        }
       }
       if (url.pathname === "/" || url.pathname === "/docs") return html(docsPage(url.origin));
       return err(404, "NOT_FOUND", "Not found.");
