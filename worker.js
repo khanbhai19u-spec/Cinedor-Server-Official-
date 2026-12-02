@@ -112,6 +112,7 @@ async function db(env) {
     try { await env.DB.prepare("ALTER TABLE keys ADD COLUMN multi INTEGER DEFAULT 0").run(); } catch (_) {}
     try { await env.DB.prepare("ALTER TABLE keys ADD COLUMN plan TEXT").run(); } catch (_) {}
     try { await env.DB.prepare("ALTER TABLE keys ADD COLUMN domains TEXT").run(); } catch (_) {}
+    try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)").run(); } catch (_) {}
     try { await env.DB.prepare("CREATE TABLE IF NOT EXISTS login_fail (ip TEXT PRIMARY KEY, n INTEGER, until INTEGER)").run(); } catch (_) {}
     schemaReady = true;
   }
@@ -128,6 +129,14 @@ function hostOk(host, list) { host = String(host || "").toLowerCase().replace(/^
 function siteOf(request) {
   const o = request.headers.get("Origin") || request.headers.get("Referer") || "";
   try { return o ? new URL(o).hostname : ""; } catch (_) { return ""; }
+}
+/** Owner settings saved from the panel (small JSON values). */
+const INTRO_DEFAULT = { on: false, text: "এই ভিডিওটি Cinedor থেকে দেখছেন", lang: "bn-BD", rate: 0.9, show: true, audio: "", every: "video" };
+async function getSetting(env, k, def) {
+  try { const r = await (await db(env)).prepare("SELECT v FROM settings WHERE k = ?").bind(k).first(); return r ? { ...def, ...JSON.parse(r.v) } : def; } catch (_) { return def; }
+}
+async function setSetting(env, k, v) {
+  await (await db(env)).prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, JSON.stringify(v)).run();
 }
 async function checkKey(env, request, url, path) {
   const key = (request.headers.get("X-API-Key") || url.searchParams.get("key") || "").trim();
@@ -960,6 +969,14 @@ async function panel(request, env, url) {
         .bind(Math.max(now(), row.expires_at || now()) + add * 86400000, String(f.get("plan") || "").slice(0, 30) || null, key).run();
       else if (row && f.get("add") === "life") await d.prepare("UPDATE keys SET expires_at = NULL, active = 1, plan = ? WHERE key = ?").bind(PLANS.life.name, key).run();
     }
+    else if (act === "intro_save") {
+      await setSetting(env, "intro", {
+        on: f.get("on") === "1", text: String(f.get("text") || "").slice(0, 300), lang: f.get("lang") === "en-US" ? "en-US" : "bn-BD",
+        rate: Math.min(1.5, Math.max(0.5, Number(f.get("rate") || 0.9))), show: f.get("show") === "1",
+        audio: /^https:\/\//.test(String(f.get("audio") || "")) ? String(f.get("audio")).slice(0, 500) : "", every: f.get("every") === "session" ? "session" : "video",
+      });
+      return new Response(null, { status: 303, headers: { Location: "/panel#intro" } });
+    }
     else if (act === "domains") await d.prepare("UPDATE keys SET domains = ? WHERE key = ?").bind(domainList(f.get("domains")).join(", ") || null, key).run();
     else if (act === "unbind") await d.prepare("UPDATE keys SET device = NULL WHERE key = ?").bind(key).run();
     else if (act === "delete") await d.batch([d.prepare("DELETE FROM keys WHERE key = ?").bind(key), d.prepare("DELETE FROM usage WHERE key = ?").bind(key)]);
@@ -1020,6 +1037,26 @@ async function panel(request, env, url) {
     <p class="muted">এক ডিভাইস key: যে ফোনে প্রথম চলে সেটার হয়ে যায়; ফোন বদলালে "ডিভাইস মুক্ত" চাপুন। ওয়েবসাইটের iframe-এর জন্য "সব ডিভাইস" বেছে নিন। মেয়াদ শেষ হলে key নিজে থেকে বন্ধ হয়; "+১ মাস" চাপলে আবার চালু।</p>
   </div>
   <div class="card"><div class="slabel">Keys</div><h2>সব Key (${keys.length})</h2>${rows || `<p class="muted">এখনো কোনো key নেই।</p>`}</div>
+  ${await (async () => {
+    const it = await getSetting(env, "intro", INTRO_DEFAULT);
+    const o = (v, cur, label) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${label}</option>`;
+    return `<div class="card" id="intro"><div class="slabel">Voice intro</div><h2>🔊 ভিডিওর আগে ঘোষণা</h2>
+    <p class="muted">প্রতিটা ভিডিও চালুর আগে প্লেয়ার আপনার লেখা কথা বলে শোনাবে (আর চাইলে পর্দায় দেখাবে)। তারপর ভিডিও শুরু হবে।</p>
+    <form method="post" class="form" id="introForm"><input type="hidden" name="action" value="intro_save">
+      <label>অবস্থা<select name="on">${o(1, it.on ? 1 : 0, "✅ চালু")}${o(0, it.on ? 1 : 0, "⛔ বন্ধ")}</select></label>
+      <label>ভাষা<select name="lang">${o("bn-BD", it.lang, "বাংলা")}${o("en-US", it.lang, "English")}</select></label>
+      <label>গতি<select name="rate">${o(0.7, it.rate, "ধীরে")}${o(0.9, it.rate, "স্বাভাবিক")}${o(1.1, it.rate, "দ্রুত")}</select></label>
+      <label>কখন<select name="every">${o("video", it.every, "প্রতিটা ভিডিওতে")}${o("session", it.every, "একবার (প্রতি ভিজিটে)")}</select></label>
+      <label class="wide">কী বলবে<input name="text" maxlength="300" value="${esc(it.text)}" placeholder="যেমন: This video is from Cinedor"></label>
+      <label>পর্দায় লেখা<select name="show">${o(1, it.show ? 1 : 0, "দেখাবে")}${o(0, it.show ? 1 : 0, "দেখাবে না")}</select></label>
+      <label class="wide">নিজের রেকর্ড করা অডিও (ইচ্ছামতো)<input name="audio" value="${esc(it.audio)}" placeholder="https://…/intro.mp3 — দিলে কণ্ঠের বদলে এটা বাজবে"></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary">সেভ করুন</button><button class="ghost" type="button" onclick="introTest()">🔊 শুনে দেখুন</button></div>
+    </form>
+    <p class="muted">💡 ব্রাউজার শব্দ চালাতে একবার চাপ চায়, তাই ঘোষণা চালু থাকলে প্লেয়ারে প্রথমে বড় ▶ বোতাম আসে — চাপলেই ঘোষণা, তারপর ভিডিও। বাংলা কণ্ঠ ফোনে ভালো শোনায়; কম্পিউটারে বাংলা কণ্ঠ না থাকলে নিজের অডিও দিন।</p>
+    <script>function introTest(){var f=document.getElementById("introForm");var a=f.audio.value.trim();if(a){new Audio(a).play();return}
+      var u=new SpeechSynthesisUtterance(f.text.value);u.lang=f.lang.value;u.rate=Number(f.rate.value);var v=speechSynthesis.getVoices().find(function(x){return x.lang.replace("_","-").indexOf(u.lang.slice(0,2))===0});if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}</script>
+    </div>`;
+  })()}
   <div class="card"><h2>Test a video</h2><p class="muted">Open the test player with any key: search a title, see every link and play it.</p><a class="primary" href="/player">Open test player</a></div>`;
   return html(page("Panel", body, "/panel"));
 }
@@ -1503,6 +1540,13 @@ body.direct #ctl{display:block}body.direct.ui #ctl,body.direct.paused #ctl{opaci
 #menu.on{display:block}#menu .h{display:flex;align-items:center;gap:8px;padding:8px 10px;font-weight:700;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:4px}
 #menu .it{display:flex;width:100%;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;text-align:left;font-size:14px}#menu .it:hover{background:rgba(255,255,255,.08)}
 #menu .it small{color:#a9bdb3;font-size:13px}#menu .it.sel::after{content:"✓";color:var(--ac);font-weight:800}
+#gate{position:absolute;inset:0;z-index:8;display:none;place-items:center;background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.7));background-size:cover;background-position:center;cursor:pointer}
+#gate.on{display:grid}#gate .gb{width:86px;height:86px;border-radius:50%;background:var(--ac);display:grid;place-items:center;box-shadow:0 10px 40px rgba(0,0,0,.6);margin:0 auto}#gate .gb .ic{width:40px;height:40px;margin-left:5px}
+#gate .gt{margin-top:14px;font-weight:700;font-size:16px;text-shadow:0 1px 4px #000;text-align:center;padding:0 16px}
+#intro{position:absolute;inset:0;z-index:9;display:none;place-items:center;background:radial-gradient(600px 360px at 50% 45%,color-mix(in srgb,var(--ac) 40%,transparent),transparent 70%),rgba(4,10,8,.92);text-align:center;padding:20px}
+#intro.on{display:grid}#intro img{width:64px;height:64px;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.15),0 0 40px color-mix(in srgb,var(--ac) 70%,transparent);animation:pulse 1.2s ease-in-out infinite}
+#intro p{font-size:clamp(17px,4.2vw,30px);font-weight:700;margin:16px 0 8px;max-width:820px}#intro small{color:#b9cbc2}
+@keyframes pulse{50%{transform:scale(1.08)}}
 #unmute{position:absolute;left:14px;bottom:70px;z-index:6;display:none;background:rgba(14,22,18,.9);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:8px 16px;font-weight:700}#unmute.on{display:block}
 /* cards */
 .card2{position:absolute;right:16px;bottom:78px;z-index:6;background:rgba(14,22,18,.94);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:12px 14px;display:none;max-width:300px}
@@ -1526,6 +1570,8 @@ body.direct #ctl{display:block}body.direct.ui #ctl,body.direct.paused #ctl{opaci
 <button id="fs" aria-label="Fullscreen"><svg class="ic" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
 </div></div>
 <div id="menu"></div><button id="unmute">🔇 শব্দ চালু করুন</button>
+<div id="gate"><div><div class="gb"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="gt" id="gateT">চালাতে চাপুন</div></div></div>
+<div id="intro"><div><img src="/logo.jpg" alt=""><p id="introT"></p><small>🔊 Cinedor</small></div></div>
 <div class="card2" id="resume"><b id="rsT">আগের জায়গা থেকে চালাবেন?</b><div class="bt"><button class="go" id="rsY">চালান</button><button id="rsN">শুরু থেকে</button></div></div>
 <div class="card2" id="upnext"><b id="unT">পরের পর্ব</b><div class="bt"><button class="go" id="unY">এখনই চালান</button><button id="unN">বাতিল</button></div></div>
 </div>
@@ -1545,7 +1591,26 @@ let hls=null,groups={},cur="",cur_s=null,tried=new Set(),caps=[],capOn=-1,nextFn
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 const fmt=(t)=>{t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=String(t%60).padStart(2,"0");return h?h+":"+String(m).padStart(2,"0")+":"+x:m+":"+x};
 // ---------- playback
-function play(s,keepTime){const at=keepTime?V.currentTime:0;if(hls){hls.destroy();hls=null}const old=$("emb");if(old)old.remove();$("cover").style.display="none";closeMenu();
+// ---------- voice intro (set in the owner panel): tap ▶ → the owner's words → the video
+const IN=C.intro||{};let introPending=!!(IN.on&&(IN.text||IN.audio));try{if(IN.every==="session"&&sessionStorage.getItem("cdIntro"))introPending=false}catch(e){}
+let gateS=null;
+function speak(){return new Promise((done)=>{let fin=false;const t0=Date.now();const end=()=>{if(fin)return;fin=true;setTimeout(done,Math.max(0,2500-(Date.now()-t0)))};setTimeout(end,Math.min(20000,3000+(IN.text||"").length*140));
+  if(IN.audio){const a=new Audio(IN.audio);a.onended=end;a.onerror=end;a.play().catch(end);return}
+  try{if(!("speechSynthesis" in window)){setTimeout(end,2500);return}const u=new SpeechSynthesisUtterance(IN.text);u.lang=IN.lang||"bn-BD";u.rate=Number(IN.rate)||0.9;
+    const pickV=()=>speechSynthesis.getVoices().find(v=>v.lang.replace("_","-").toLowerCase().indexOf(u.lang.slice(0,2).toLowerCase())===0);const v=pickV();if(v)u.voice=v;
+    u.onend=end;u.onerror=end;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){setTimeout(end,2500)}})}
+async function runIntro(){if(!introPending)return;introPending=false;$("gate").classList.remove("on");try{sessionStorage.setItem("cdIntro","1")}catch(e){}
+  if(IN.show!==false){$("introT").textContent=IN.text||"";$("intro").classList.add("on")}
+  // Start loading the video during the tap (so the browser allows sound later), keep it paused under the intro.
+  const s=gateS;gateS=null;const direct=s&&s.format!=="EMBED";
+  if(direct){const auto=OPT.autoplay;OPT.autoplay=false;play(s);OPT.autoplay=auto;V.muted=false;const pr=V.play();if(pr&&pr.then)pr.then(()=>V.pause()).catch(()=>{})}
+  await speak();$("intro").classList.remove("on");
+  if(direct){V.pause();try{V.currentTime=0}catch(e){}V.muted=false;V.play().catch(()=>{V.muted=true;V.play().then(()=>$("unmute").classList.add("on")).catch(()=>{})})}
+  else if(s)play(s)}
+$("gate").onclick=(e)=>{e.stopPropagation();runIntro()};
+function play(s,keepTime){if(introPending){gateS=s;$("cover").style.display="none";$("gateT").textContent=$("bt").textContent||"চালাতে চাপুন";
+    if(V.poster)$("gate").style.backgroundImage="linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.7)),url("+V.poster+")";$("gate").classList.add("on");B.classList.add("ready");return}
+  const at=keepTime?V.currentTime:0;if(hls){hls.destroy();hls=null}const old=$("emb");if(old)old.remove();$("cover").style.display="none";closeMenu();
   B.classList.toggle("direct",s.format!=="EMBED");
   if(s.format==="EMBED"){V.pause();V.removeAttribute("src");V.style.display="none";const f=document.createElement("iframe");f.id="emb";f.src=s.play;f.allowFullscreen=true;f.setAttribute("allow","autoplay; fullscreen; encrypted-media; picture-in-picture");V.after(f);return}
   V.style.display="";const isH=s.format==="HLS"||/\\.m3u8(\\?|$)/i.test(s.play);
@@ -1714,6 +1779,7 @@ export default {
               ancestors = ["'self'", ...doms.flatMap((d) => ["https://" + d, "https://*." + d])].join(" ");
             }
           }
+          if (cfg.mode !== "url" && env.DB) cfg.intro = await getSetting(env, "intro", INTRO_DEFAULT);
           return html(embedPage(cfg), 200, secHeaders(ancestors));
         }
       }
