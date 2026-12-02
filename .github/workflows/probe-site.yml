@@ -1,0 +1,22 @@
+name: Probe a movie site
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "Site address"
+        required: true
+        default: "https://movienestbd.best"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Save pages and scripts
+        run: bash tools/probe-site.sh "${{ inputs.site }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: probe
+          retention-days: 3
