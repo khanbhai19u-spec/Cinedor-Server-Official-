@@ -515,9 +515,15 @@ async function imdbInfo(env, imdb) {
 
 /** Best match for a TMDB title across all three servers (same name, same kind, closest year). */
 async function findByTitle(env, info) {
-  const names = [...new Set([info.title, info.original].filter((t) => t && t.length >= 2))];
-  const lists = await Promise.all(names.flatMap((t) => [settled(S1.search(t)), settled(S2.search(env, t)), settled(S3.search(env, t))]));
-  const all = merge(...lists);
+  return cached(`match/${info.type}/${info.imdb || info.tmdb}/${norm(info.title)}`, 3600, async () => {
+    const names = [...new Set([info.title, info.original].filter((t) => t && t.length >= 2))];
+    const search = (t) => Promise.all([within(7000, settled(S1.search(t)), []), within(7000, settled(S2.search(env, t)), []), within(9000, settled(S3.search(env, t)), [])]);
+    let best = pickMatch(info, names, merge(...(await search(names[0]))));
+    if (!best && names[1]) best = pickMatch(info, names, merge(...(await search(names[1]))));
+    return best;
+  });
+}
+function pickMatch(info, names, all) {
   const want = names.map(norm);
   const wantType = info.type === "tv" ? "series" : "movie";
   const score = (it) => {
@@ -532,23 +538,40 @@ async function findByTitle(env, info) {
   return ranked.length ? ranked[0].it : null;
 }
 
-/** All play links for one title: its own server first, then the same title on the other servers. */
+/** Gives up on a slow server after ms, so one slow server never holds up the answer. */
+function within(ms, p, fallback) {
+  return Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms))]).catch(() => fallback);
+}
+/** A small edge cache (10 min by default) for answers that don't change often. */
+async function cached(name, ttl, fn) {
+  const ck = new Request("https://cache.cinedor/" + encodeURIComponent(name));
+  try { const hit = await caches.default.match(ck); if (hit) return await hit.json(); } catch (_) {}
+  const v = await fn();
+  if (v && (!Array.isArray(v.streams) || v.streams.length)) {
+    try { await caches.default.put(ck, new Response(JSON.stringify(v), { headers: { "Cache-Control": "public, max-age=" + ttl } })); } catch (_) {}
+  }
+  return v;
+}
+
+/** All play links for one title: every server at the same time, each one cached for 10 minutes. */
 async function collectStreams(env, origin, key, src, id, path, title, se, ep, also = []) {
-  const getStreams = (s, sid, spath) =>
-    s === "s3" ? S3.streams(env, sid, se, ep) : s === "s2" ? S2.streams(env, sid, se, ep) : S1.streams(sid, spath || "", se, ep);
+  const none = { streams: [], captions: [] };
+  const getStreams = (s, sid, spath) => cached(`st/${s}/${sid}/${se}/${ep}`, 600, () =>
+    within(s === "s3" ? 12000 : 9000, s === "s3" ? S3.streams(env, sid, se, ep) : s === "s2" ? S2.streams(env, sid, se, ep) : S1.streams(sid, spath || "", se, ep), none));
   const finders = { s1: (t) => S1.search(t), s2: (t) => S2.search(env, t), s3: (t) => S3.search(env, t) };
   src = ["s2", "s3"].includes(src) ? src : "s1";
   const known = Object.fromEntries(also.filter((a) => a.source !== src).map((a) => [a.source, a]));
-  const main = await getStreams(src, id, path).catch(() => ({ streams: [], captions: [] }));
-  const extras = await Promise.all(Object.keys(finders).filter((k) => k !== src).map(async (k) => {
-    try {
-      if (known[k]) return await getStreams(k, known[k].id, known[k].path);
-      if (title.length < 2) return { streams: [], captions: [] };
-      const m = (await finders[k](title)).find((o) => norm(o.title) === norm(title));
-      return m ? await getStreams(k, m.id, m.path) : { streams: [], captions: [] };
-    } catch (_) { return { streams: [], captions: [] }; }
-  }));
-  const all = [main, ...extras];
+  const all = await Promise.all([
+    getStreams(src, id, path).catch(() => none),
+    ...Object.keys(finders).filter((k) => k !== src).map(async (k) => {
+      try {
+        if (known[k]) return await getStreams(k, known[k].id, known[k].path);
+        if (title.length < 2) return none;
+        const m = (await within(7000, finders[k](title), [])).find((o) => norm(o.title) === norm(title));
+        return m ? await getStreams(k, m.id, m.path) : none;
+      } catch (_) { return none; }
+    }),
+  ]);
   const streams = all.flatMap((x) => x.streams || []).map((s) => withPlay(origin, key, s));
   return { streams, captions: all.flatMap((x) => x.captions || []), languages: [...new Set(streams.map((s) => s.audio || "Original"))] };
 }
@@ -979,7 +1002,7 @@ h2{font-size:23px;margin:0 0 6px;font-weight:700}h3{margin:22px 0 6px;font-size:
 @media(max-width:780px){.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
 .step,.feature{padding:18px;border-radius:18px;background:#f7fbf9;border:1px solid var(--line)}
 .step .n{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;margin-bottom:10px}
-.step b,.feature b{display:block;font-size:17px;margin-bottom:2px}.feature .i{font-size:24px;margin-bottom:6px}
+.step>b,.feature>b{display:block;font-size:17px;margin-bottom:2px}.feature .i{font-size:24px;margin-bottom:6px}
 /* forms & code */
 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:700}
 input,select,textarea{background:#fff;border:1px solid var(--line2);border-radius:14px;color:var(--text);padding:12px 14px;font-size:16px;font-family:inherit;width:100%}
@@ -1088,6 +1111,36 @@ s = requests.get(API+"/v1/streams", headers=H, params={
 for link in s["streams"]:
     print(link["quality"], link["format"], link["audio"], link["play"])`;
 
+  const siteHtml = `<!-- ১৬:৯ মাপে, ফোন ও কম্পিউটার দুটোতেই সুন্দর দেখাবে -->
+<div style="position:relative;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#000">
+  <iframe src="${origin}/embed/movie/550?key=cdk_your_app_key"
+    style="position:absolute;inset:0;width:100%;height:100%;border:0"
+    allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+</div>`;
+  const siteAuto = `<!-- একবার নিচের script বসান, তারপর যত খুশি মুভি/সিরিজ শুধু একটা লাইনে -->
+<div class="cinedor" data-tmdb="550"></div>                                   <!-- TMDB মুভি -->
+<div class="cinedor" data-tmdb="1399" data-type="tv" data-season="1" data-episode="1"></div>  <!-- TMDB সিরিজ -->
+<div class="cinedor" data-imdb="tt0137523"></div>                             <!-- IMDb / OMDb -->
+
+<script>
+  const CINEDOR_API = "${origin}", CINEDOR_KEY = "cdk_your_app_key";
+  document.querySelectorAll(".cinedor").forEach(function (d) {
+    var s = d.dataset.season || 1, e = d.dataset.episode || 1, path;
+    if (d.dataset.imdb) path = "/embed/imdb/" + d.dataset.imdb + (d.dataset.season ? "/" + s + "/" + e : "");
+    else path = d.dataset.type === "tv" ? "/embed/tv/" + d.dataset.tmdb + "/" + s + "/" + e : "/embed/movie/" + d.dataset.tmdb;
+    d.style.cssText = "position:relative;padding-top:56.25%;margin:12px 0;border-radius:14px;overflow:hidden;background:#000";
+    d.innerHTML = '<iframe src="' + CINEDOR_API + path + '?key=' + CINEDOR_KEY + '" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+  });
+</script>`;
+  const siteApp = `// Android (WebView) — Cinedor Player অ্যাপের ভেতরে
+val web = WebView(this)
+web.settings.javaScriptEnabled = true
+web.settings.domStorageEnabled = true
+web.settings.mediaPlaybackRequiresUserGesture = false
+web.webChromeClient = WebChromeClient()          // fullscreen-এর জন্য
+web.loadUrl("${origin}/embed/movie/550?key=cdk_your_app_key")
+setContentView(web)`;
+
   const body = `
   <section class="hero">
     <img class="herologo" src="/logo.jpg" alt="Cinedor">
@@ -1102,7 +1155,7 @@ for link in s["streams"]:
     <div class="banner" id="banner"><span><span class="dot"></span>সার্ভার চেক করা হচ্ছে…</span><a class="muted" href="/status">বিস্তারিত →</a></div>
   </section>
 
-  <div class="toc"><a href="#start">শুরু</a><a href="#key">Key</a><a href="#play">চালানো</a><a href="#embed">TMDB iframe</a><a href="#endpoints">API</a><a href="#code">কোড</a><a href="#errors">Error</a><a href="#faq">প্রশ্ন</a></div>
+  <div class="toc"><a href="#start">শুরু</a><a href="#key">Key</a><a href="#play">চালানো</a><a href="#embed">Player</a><a href="#setup">ওয়েবসাইটে বসান</a><a href="#endpoints">API</a><a href="#code">কোড</a><a href="#errors">Error</a><a href="#faq">প্রশ্ন</a></div>
 
   <section id="start" class="card">
     <div class="slabel">Get started</div><h2>৩টা ধাপে শুরু</h2>
@@ -1152,6 +1205,26 @@ for link in s["streams"]:
     <p class="muted">💡 ভেতরে Server 1/2/3 আর quality বদলানোর বোতাম আছে। সিরিজে "পরের" বোতাম আছে, আর পর্ব শেষ হলে পরের পর্ব নিজে থেকে চালু হয়।</p>
     <p class="muted">💡 ওয়েবসাইটে অনেকে দেখবে, তাই iframe-এ <b>App key</b> (সব ডিভাইসে চলে) ব্যবহার করুন। সাধারণ key শুধু প্রথম যে দেখে তার ডিভাইসে চলবে।</p>
     <a class="btn ghost" href="/player">▶ iframe বানান ও টেস্ট করুন</a>
+  </section>
+
+  <section id="setup" class="card">
+    <div class="slabel">Setup guide</div><h2>যেকোনো ওয়েবসাইটে বসান</h2>
+    <p>কোডিং না জানলেও ৪ ধাপে আপনার ওয়েবসাইট, ব্লগ বা অ্যাপে Cinedor Player চালু করুন।</p>
+    <div class="grid2">
+      <div class="step"><div class="n">1</div><b>App key নিন</b><span class="muted">মালিকের কাছ থেকে <b>"সব ডিভাইস"</b> ধরনের key নিন (মাসিক / ৩ মাস / ১ বছর)। ওয়েবসাইটে অনেকে দেখবে, তাই সাধারণ key চলবে না।</span></div>
+      <div class="step"><div class="n">2</div><b>ভিডিও বাছুন</b><span class="muted"><a href="/player">Player</a> পাতায় নাম, TMDB বা IMDb ID দিয়ে চালান। ঠিক ভিডিও চললে নিচের iframe কোড <b>Copy</b> করুন।</span></div>
+      <div class="step"><div class="n">3</div><b>ওয়েবসাইটে পেস্ট</b><span class="muted">নিচের যেকোনো একটা উপায়ে পেস্ট করুন: সাধারণ HTML, WordPress বা Blogger।</span></div>
+      <div class="step"><div class="n">4</div><b>দেখুন</b><span class="muted">পাতা খুললেই প্লেয়ার আসবে। Server, quality, ভাষা, পর্ব — সব প্লেয়ারের ভেতরেই।</span></div>
+    </div>
+    <h3>কোথায় কীভাবে পেস্ট করবেন</h3>
+    <div class="tabs"><span class="tab on" data-g="s" data-t="h">HTML সাইট</span><span class="tab" data-g="s" data-t="wp">WordPress</span><span class="tab" data-g="s" data-t="bl">Blogger</span><span class="tab" data-g="s" data-t="au">অনেক মুভি (অটো)</span><span class="tab" data-g="s" data-t="ap">Android অ্যাপ</span></div>
+    <div class="tabpane on" data-g="s" data-t="h"><p class="muted">পাতার যেখানে প্লেয়ার চান, সেখানে বসান। <code>cdk_your_app_key</code>-এর জায়গায় নিজের key দিন।</p>${codebox(siteHtml)}</div>
+    <div class="tabpane" data-g="s" data-t="wp"><ol class="muted"><li>পোস্ট বা পেজ <b>Edit</b> করুন।</li><li><b>+</b> চেপে <b>Custom HTML</b> ব্লক যোগ করুন।</li><li>নিচের কোড পেস্ট করে <b>Update / Publish</b> চাপুন।</li></ol>${codebox(siteHtml)}</div>
+    <div class="tabpane" data-g="s" data-t="bl"><ol class="muted"><li>পোস্ট খুলে উপরের ✏️ থেকে <b>HTML view</b> বেছে নিন।</li><li>যেখানে প্লেয়ার চান সেখানে নিচের কোড পেস্ট করুন।</li><li><b>Publish / Update</b> চাপুন।</li></ol>${codebox(siteHtml)}</div>
+    <div class="tabpane" data-g="s" data-t="au"><p class="muted">অনেক মুভির সাইট হলে: script একবার বসান, তারপর প্রতিটা মুভির জন্য শুধু এক লাইন — TMDB বা IMDb ID বদলালেই হলো।</p>${codebox(siteAuto)}</div>
+    <div class="tabpane" data-g="s" data-t="ap"><p class="muted">নিজের অ্যাপে প্লেয়ার চাইলে WebView-এ embed লিংক খুলুন। নিজের প্লেয়ার (ExoPlayer) চাইলে নিচের <a href="#code">কোড উদাহরণ</a> দেখুন।</p>${codebox(siteApp)}</div>
+    <details><summary>প্লেয়ার আসছে না?</summary><p class="muted">• "API key সঠিক না" — key ঠিকমতো কপি হয়েছে কিনা দেখুন। • "অন্য ডিভাইসে ব্যবহার হচ্ছে" — ওয়েবসাইটের জন্য "সব ডিভাইস" key নিন। • "মেয়াদ শেষ" — প্ল্যান বাড়ান। • "এখনো আসেনি" — এই মুভি এখনো কোনো সার্ভারে নেই।</p></details>
+    <details><summary>key কি সবাই দেখতে পাবে?</summary><p class="muted">হ্যাঁ, iframe লিংকে key থাকে, তাই কেউ চাইলে দেখতে পারে। এজন্য ওয়েবসাইটের জন্য আলাদা key রাখুন আর দৈনিক সীমা দিন। কেউ অপব্যবহার করলে মালিক সাথে সাথে key বন্ধ করে নতুন দিতে পারেন।</p></details>
   </section>
 
   <section id="endpoints" class="card">
@@ -1284,7 +1357,20 @@ body.ready #bar{display:flex}body.ready.ui #bar{opacity:1;pointer-events:auto}
 #bar .t{font-weight:700;margin:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38%}
 #bar button,#bar select{font:inherit;font-size:12.5px;font-weight:700;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 11px;cursor:pointer}
 #bar button.on{background:linear-gradient(135deg,#0d6e50,#13875f);border-color:transparent}#bar select option{color:#000}.sp{flex:1}#bar select:empty{display:none}
-</style></head><body class="ui"><div id="stage"><video id="v" controls playsinline></video>
+#ctl{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:28px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.75));display:none;transition:opacity .3s;opacity:0;pointer-events:none}
+body.direct #ctl{display:block}body.direct.ui #ctl,body.direct.paused #ctl{opacity:1;pointer-events:auto}
+#seek{width:100%;margin:0 0 6px;accent-color:#22c55e;height:4px;cursor:pointer}
+#ctl .row{display:flex;align-items:center;gap:6px}#ctl button,#ctl select{font:inherit;font-size:13px;font-weight:700;color:#fff;background:none;border:0;border-radius:10px;padding:6px 8px;cursor:pointer}
+#ctl button:hover,#ctl select:hover{background:rgba(255,255,255,.12)}#ctl select option{color:#000}#tm{font-size:12.5px;color:#d7e6de;white-space:nowrap}
+#big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:74px;height:74px;border-radius:50%;border:0;background:linear-gradient(135deg,#0d6e50,#13875f);color:#fff;font-size:28px;display:none;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+body.direct.paused #big{display:grid;place-items:center}
+#wm{position:absolute;right:14px;bottom:62px;z-index:3;width:30px;height:30px;border-radius:50%;opacity:.55;display:none}body.direct #wm{display:block}
+#tip{position:absolute;top:50%;transform:translateY(-50%);z-index:4;font-weight:800;font-size:15px;background:rgba(0,0,0,.55);padding:8px 14px;border-radius:999px;display:none}
+</style></head><body class="ui"><div id="stage"><video id="v" playsinline></video><img id="wm" src="/logo.jpg" alt=""><button id="big" aria-label="Play">▶</button><div id="tip"></div>
+<div id="ctl"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><div class="row">
+<button id="pp" aria-label="Play">▶</button><button id="rw" aria-label="Back 10">⟲ 10</button><button id="fw" aria-label="Forward 10">10 ⟳</button>
+<span id="tm">0:00 / 0:00</span><span class="sp"></span><select id="spd" aria-label="Speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>
+<button id="fs" aria-label="Fullscreen">⛶</button></div></div>
 <div id="cover"><div class="box"><img src="/logo.jpg" alt=""><b id="ct">Cinedor Player</b><div id="msg">ভিডিও খোঁজা হচ্ছে…</div><div class="spin" id="spin"></div></div></div>
 <div id="bar"><span class="t" id="bt">Cinedor</span><span id="srv"></span><select id="ql" aria-label="Quality"></select><select id="epsel" aria-label="Episode"></select><span class="sp"></span><span id="epn"></span></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
@@ -1298,6 +1384,7 @@ const rank=(s)=>(s.format==="EMBED"?0:1000)+(parseInt(s.quality)||500)+(s.format
 let hls=null,groups={},cur="",cur_s=null,tried=new Set();
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function play(s){const v=$("v");if(hls){hls.destroy();hls=null}const old=$("emb");if(old)old.remove();$("cover").style.display="none";
+  document.body.classList.toggle("direct",s.format!=="EMBED");
   if(s.format==="EMBED"){v.pause();v.removeAttribute("src");v.style.display="none";const f=document.createElement("iframe");f.id="emb";f.src=s.play;f.allowFullscreen=true;f.setAttribute("allow","autoplay; fullscreen; encrypted-media; picture-in-picture");v.after(f);return}
   v.style.display="";const isH=s.format==="HLS"||/\\.m3u8(\\?|$)/i.test(s.play);
   if(isH&&window.Hls&&Hls.isSupported()){hls=new Hls();hls.loadSource(s.play);hls.attachMedia(v);hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)next()})}else{v.src=s.play}
@@ -1311,7 +1398,8 @@ function load(streams,name){
   if(!streams.length){say("এই ভিডিও এখনো Cinedor-এ আসেনি।",true);return false}
   groups={};streams.forEach(s=>(groups[s.source||"link"]=groups[s.source||"link"]||[]).push(s));
   const order=Object.keys(groups).sort((a,b)=>rank(groups[b][0])-rank(groups[a][0]));
-  $("srv").innerHTML=order.length>1||order[0]!=="link"?order.map((k,i)=>'<button data-s="'+k+'">Server '+(i+1)+'</button>').join(" "):"";
+  const NAME={s1:"Server 1",s2:"Server 2",s3:"Server 3"};
+  $("srv").innerHTML=order.length>1||order[0]!=="link"?order.map((k,i)=>'<button data-s="'+k+'">'+(NAME[k]||"Server "+(i+1))+'</button>').join(" "):"";
   [...$("srv").children].forEach(b=>b.onclick=()=>pick(groups[b.dataset.s][0]));
   document.body.classList.add("ready");pick(groups[order[0]][0]);poke();return true}
 function title(t){$("ct").textContent=t;$("bt").textContent=t;document.title=t+" · Cinedor"}
@@ -1341,6 +1429,21 @@ function byUrl(){const u=C.url;if(!/^https?:\\/\\//.test(u)){say("ভিডি�
   title(decodeURIComponent(u.split("/").pop().split("?")[0]).slice(0,60)||"Video");
   const s={source:"link",quality:"Auto",format:/\\.m3u8(\\?|$)/i.test(u)?"HLS":/\\.mp4(\\?|$)/i.test(u)?"MP4":"VIDEO",play:key?"/v1/proxy?key="+encodeURIComponent(key)+"&u="+encodeURIComponent(u)+(C.referer?"&r="+encodeURIComponent(C.referer):""):u};
   load([s,{...s,source:"link",quality:"Direct",play:u}])}
+// Cinedor controls
+const V=$("v"),fmt=(t)=>{t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=String(t%60).padStart(2,"0");return h?h+":"+String(m).padStart(2,"0")+":"+x:m+":"+x};
+const tog=()=>{if(V.paused)V.play().catch(()=>{});else V.pause()};
+const tip=(t,left)=>{const e=$("tip");e.textContent=t;e.style.left=left?"12%":"";e.style.right=left?"":"12%";e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",600)};
+const skip=(d)=>{V.currentTime=Math.max(0,Math.min((V.duration||1e9)-0.5,V.currentTime+d));tip((d>0?"+":"")+d+"s",d<0);poke()};
+const syncP=()=>{document.body.classList.toggle("paused",V.paused);$("pp").textContent=V.paused?"▶":"❚❚"};
+V.addEventListener("play",syncP);V.addEventListener("pause",syncP);V.addEventListener("loadedmetadata",syncP);
+V.addEventListener("timeupdate",()=>{$("tm").textContent=fmt(V.currentTime)+" / "+fmt(V.duration);if(!$("seek")._drag&&V.duration)$("seek").value=Math.round(V.currentTime/V.duration*1000)});
+$("seek").oninput=()=>{$("seek")._drag=true;if(V.duration)$("tm").textContent=fmt($("seek").value/1000*V.duration)+" / "+fmt(V.duration)};
+$("seek").onchange=()=>{$("seek")._drag=false;if(V.duration)V.currentTime=$("seek").value/1000*V.duration};
+$("pp").onclick=tog;$("big").onclick=tog;$("rw").onclick=()=>skip(-10);$("fw").onclick=()=>skip(10);
+$("spd").onchange=()=>{V.playbackRate=Number($("spd").value)};
+$("fs").onclick=()=>{const el=document.documentElement;if(document.fullscreenElement)document.exitFullscreen();else(el.requestFullscreen||el.webkitRequestFullscreen).call(el).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock("landscape").catch(()=>{})).catch(()=>{})};
+let lastTap=0;V.addEventListener("click",(e)=>{const t=Date.now(),w=V.getBoundingClientRect();if(t-lastTap<300){const x=e.clientX-w.left;if(x<w.width/3)skip(-10);else if(x>w.width*2/3)skip(10);else $("fs").click();lastTap=0}else{lastTap=t;setTimeout(()=>{if(lastTap===t){if(document.body.classList.contains("ui"))tog();poke()}},310)}});
+addEventListener("keydown",(e)=>{if(!document.body.classList.contains("direct"))return;if(e.key===" "||e.key==="k"){e.preventDefault();tog()}else if(e.key==="ArrowRight"||e.key==="l")skip(10);else if(e.key==="ArrowLeft"||e.key==="j")skip(-10);else if(e.key==="f")$("fs").click()});
 (async()=>{
   try{
     if(C.mode==="url")return byUrl();
