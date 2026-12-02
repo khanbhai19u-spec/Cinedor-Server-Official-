@@ -154,8 +154,15 @@ function grabToken(res) {
   const m = sc.match(/(?:^|;\s*|,\s*)token=([^;]+)/);
   if (m) mbToken = m[1];
 }
-async function mb(path, { query = {}, method = "GET", body = null, referer = MB_REFERER, bearer = false } = {}) {
-  if (bearer && !mbToken) await mb("/wefeed-h5api-bff/subject/everyone-search").catch(() => {});
+// When Server 1 refuses us (429), skip it for 10 minutes so searches stay fast; the status check still tries it.
+let mbDownUntil = 0;
+async function mb(path, opts = {}) {
+  if (now() < mbDownUntil) throw new Error("Server 1 is busy (429), trying again soon");
+  try { return await mbCall(path, opts); }
+  catch (e) { if (/ 429$/.test(String(e.message))) mbDownUntil = now() + 10 * 60 * 1000; throw e; }
+}
+async function mbCall(path, { query = {}, method = "GET", body = null, referer = MB_REFERER, bearer = false } = {}) {
+  if (bearer && !mbToken) await mbCall("/wefeed-h5api-bff/subject/everyone-search").catch(() => {});
   let last = null;
   for (let i = 0; i < MB_HOSTS.length; i++) {
     const host = MB_HOSTS[(mbHost + i) % MB_HOSTS.length];
@@ -611,7 +618,7 @@ async function timed(fn) {
 /** Checks every part, saves the result and opens/closes incidents. */
 async function runChecks(env) {
   const results = {
-    s1: await timed(async () => { const r = await S1.search("avengers"); if (!r.length) throw new Error("Search gave no results"); }),
+    s1: await timed(async () => { mbDownUntil = 0; const r = await S1.search("avengers"); if (!r.length) throw new Error("Search gave no results"); }),
     s2: await timed(async () => { const r = await fetch(s2base(env) + "/health"); if (!r.ok) throw new Error("Answered " + r.status); }),
     s3: await timed(async () => { const r = await S3.home(env); if (!r.length) throw new Error("Home page gave no titles"); }),
     tv: await timed(async () => {
